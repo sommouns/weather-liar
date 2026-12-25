@@ -423,6 +423,7 @@ for(let i=0;i<4;i++){
     b.add(w);
   }
   b.userData = {phase: i * 1.4, r: 4.6 + i * 0.9, y: 4.1 + i * 0.55, speed: 0.35 + i * 0.06};
+  b.scale.setScalar(1.3);
   scene.add(b);
   birds.push(b);
 }
@@ -476,7 +477,7 @@ const ants = new THREE.Group();
 {
   const antMat = new THREE.MeshBasicMaterial({color:'#2a1a10'});
   for(let i=0;i<14;i++){
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 5, 4), antMat);
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.08, 5, 4), antMat);
     m.userData = {a: i / 14 * Math.PI * 2, r: 1.75 + Math.sin(i * 1.7) * 0.35};
     ants.add(m);
   }
@@ -487,15 +488,15 @@ const dragons = new THREE.Group();
 {
   const bodyMat = new THREE.MeshStandardMaterial({color:'#3a7a8a', flatShading:true});
   const wingMat = new THREE.MeshBasicMaterial({color:'#d6f2ff', transparent:true, opacity:0.65, side:THREE.DoubleSide});
-  const wingGeo = new THREE.PlaneGeometry(0.18, 0.075);
+  const wingGeo = new THREE.PlaneGeometry(0.26, 0.11);
   for(let i=0;i<4;i++){
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.014, 0.34, 5), bodyMat);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.02, 0.5, 5), bodyMat);
     body.rotation.z = Math.PI / 2;
     const w1 = new THREE.Mesh(wingGeo, wingMat); w1.position.set(0.02, 0.05, 0.08); w1.rotation.x = -Math.PI / 2;
     const w2 = new THREE.Mesh(wingGeo, wingMat); w2.position.set(0.02, 0.05, -0.08); w2.rotation.x = -Math.PI / 2;
     g.add(body, w1, w2);
-    g.userData = {a: i * 1.6, r: 4.4 + i * 0.4, h: 0.5 + i * 0.14, ph: i * 1.3};
+    g.userData = {a: i * 1.6, r: 4.0 + i * 0.35, h: 0.6 + i * 0.15, ph: i * 1.3};
     dragons.add(g);
   }
   dragons.visible = false;
@@ -511,7 +512,7 @@ for(let i=0;i<DEW_N;i++){
   dewPos[i*3+2] = Math.sin(a) * r;
 }
 dewGeo.setAttribute('position', new THREE.BufferAttribute(dewPos, 3));
-const dewMat = new THREE.PointsMaterial({color:'#eaf8ff', size:0.14, transparent:true, opacity:0, depthWrite:false});
+const dewMat = new THREE.PointsMaterial({color:'#eaf8ff', size:0.22, transparent:true, opacity:0, depthWrite:false});
 const dew = new THREE.Points(dewGeo, dewMat);
 dew.visible = false;
 scene.add(dew);
@@ -519,16 +520,37 @@ scene.add(dew);
 // 线索点击目标（隐形碰撞球）
 const hitMat = new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false});
 const hitBall = r => new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), hitMat);
-for(const ant of ants.children){ if(ant.userData && ant.userData.a !== undefined) ant.add(hitBall(0.14)); }
-for(const d of dragons.children){ d.add(hitBall(0.3)); }
-for(const b of birds){ b.add(hitBall(0.3)); }
-for(const c of clouds){ c.add(hitBall(0.7)); }
+for(const ant of ants.children){ if(ant.userData && ant.userData.a !== undefined) ant.add(hitBall(0.18)); }
+for(const d of dragons.children){ d.add(hitBall(0.5)); }
+for(const b of birds){ b.add(hitBall(0.45)); }
+for(const c of clouds){ c.add(hitBall(1.1)); }
 const dewHits = [];
-for(let i=0; i<14; i++){ const b = hitBall(0.16); b.position.set(dewPos[i*3], dewPos[i*3+1], dewPos[i*3+2]); island.add(b); dewHits.push(b); }
+for(let i=0; i<14; i++){ const b = hitBall(0.22); b.position.set(dewPos[i*3], dewPos[i*3+1], dewPos[i*3+2]); island.add(b); dewHits.push(b); }
 const hitMist = hitBall(0.55); hitMist.position.set(-1.2, 1.6, 1.2); island.add(hitMist);
-const hitSun = hitBall(0.9); hitSun.position.copy(sunMesh.position); scene.add(hitSun);
-const hitWind = hitBall(0.45); anemo.add(hitWind);
-const hitChop = hitBall(0.8); hitChop.position.set(0.3, 0.2, 4.3); scene.add(hitChop);
+const hitSun = hitBall(1.2); hitSun.position.copy(sunMesh.position); scene.add(hitSun);
+const hitWind = hitBall(0.7); anemo.add(hitWind);
+const hitChop = hitBall(1.2); hitChop.position.set(0.3, 0.2, 4.3); scene.add(hitChop);
+// 晨雾 puffs（线索看得见）
+const mistPuffs = [];
+const mistGroup = new THREE.Group();
+for(let i=0;i<4;i++){
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), new THREE.MeshBasicMaterial({color:'#ffffff', transparent:true, opacity:0.22, depthWrite:false}));
+  m.position.set(-1.4 + i*0.9, 1.3 + (i%2)*0.45, 0.8 + (i%2)*0.6);
+  mistPuffs.push(m); mistGroup.add(m);
+}
+mistGroup.visible = false;
+scene.add(mistGroup);
+const mistHit = hitBall(1.1); mistHit.position.set(0, 1.5, 1.0); mistGroup.add(mistHit);
+// 白浪（线索看得见）
+const chopGroup = new THREE.Group();
+for(let i=0;i<3;i++){
+  const c = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 20), new THREE.MeshBasicMaterial({color:'#ffffff', transparent:true, opacity:0.85, depthWrite:false, side:THREE.DoubleSide}));
+  c.rotation.x = -Math.PI/2;
+  c.position.set(-1.2 + i*1.1, 0.16, 4.2 + (i%2)*0.5);
+  chopGroup.add(c);
+}
+chopGroup.visible = false;
+scene.add(chopGroup);
 
 // 小岛心愿成长：麦田 / 婚礼花架 / 新船
 const wheatStages = [];
@@ -732,122 +754,35 @@ function makeOmen(p, r){
 }
 
 
-/* ---- 规则引擎：规则库（每天随机抽 3 条生效） ---- */
+/* ---- 隐藏规则：地上长出来的规矩（不显示给玩家，靠观察推） ---- */
 const RULES = [];
 (function buildRules(){
   const W2 = ['晴','雨','风暴'], VS = ['阿麦','小桃','老海'];
   const add = (icon, name, desc, cond, eff) => RULES.push({id:'r' + RULES.length, icon, name, desc, cond, eff});
-  // 偏好 / 忌讳（3×3 ×2 = 18）
-  for(let v=0;v<3;v++) for(let w=0;w<3;w++) add('💚', VS[v]+'偏爱'+W2[w], '报'+W2[w]+'且报对，'+VS[v]+'信任 +5', {f:w, ok:true}, {trustWho:{who:v, n:5}});
-  for(let v=0;v<3;v++) for(let w=0;w<3;w++) add('💢', VS[v]+'忌讳'+W2[w], '报'+W2[w]+'还报错，'+VS[v]+'信任额外 −4', {f:w, ok:false}, {trustWho:{who:v, n:-4}});
-  // 天气红利 / 白报（3×3 ×2 = 18）
-  const bonusEff = [{trustAll:3, t:'全镇信任 +3', s:'人心'}, {money:3, t:'铜板 +3', s:'财气'}, {suspAll:-1, t:'全镇怀疑 −1', s:'清白'}];
-  for(let w=0;w<3;w++) for(const e of bonusEff) add('🍀', W2[w]+'日红利·'+e.s, '报'+W2[w]+'且报对，'+e.t, {f:w, ok:true}, {trustAll:e.trustAll, money:e.money, suspAll:e.suspAll});
-  const badEff = [{trustAll:-2, t:'全镇信任 −2', s:'人心'}, {money:-2, t:'铜板 −2', s:'财气'}, {suspAll:1, t:'全镇怀疑 +1', s:'清白'}];
-  for(let w=0;w<3;w++) for(const e of badEff) add('🌪️', W2[w]+'日白报·'+e.s, '报'+W2[w]+'且报错，'+e.t, {f:w, ok:false}, {trustAll:e.trustAll, money:e.money, suspAll:e.suspAll});
-  // 人情（满足请求）3×3 = 9
-  for(let v=0;v<3;v++){
-    add('🤝', VS[v]+'的人情·记情', '满足'+VS[v]+'的请求时，信任再 +3', {who:v}, {trustWho:{who:v, n:3}});
-    add('🌟', VS[v]+'的人情·顺心', '满足'+VS[v]+'的请求时，'+VS[v]+'心愿 +1', {who:v}, {hpWho:{who:v, n:1}});
-    add('🪙', VS[v]+'的人情·红包', '满足'+VS[v]+'的请求时，铜板 +2', {who:v}, {money:2});
-  }
-  // 落空（求了没满足）9
-  for(let v=0;v<3;v++){
-    add('😤', VS[v]+'扫兴·恼火', VS[v]+'求了没被满足，信任 −2', {missedWho:v}, {trustWho:{who:v, n:-2}});
-    add('🤨', VS[v]+'扫兴·嘀咕', VS[v]+'求了没被满足，怀疑 +1', {missedWho:v}, {suspWho:{who:v, n:1}});
-    add('😶', VS[v]+'扫兴·失落', VS[v]+'求了没被满足，信任 −1', {missedWho:v}, {trustWho:{who:v, n:-1}});
-  }
-  // 撒谎回报 3
-  for(const e of [{trustAll:2, t:'全镇信任 +2', s:'神算'}, {money:3, t:'铜板 +3', s:'外快'}, {suspAll:-1, t:'全镇怀疑 −1', s:'洗白'}])
-    add('🎲', '险中求胜·'+e.s, '撒谎（报的不是仪器最可能）且报对，'+e.t, {lie:true, ok:true}, {trustAll:e.trustAll, money:e.money, suspAll:e.suspAll});
-  // 撒谎代价 3
-  for(const e of [{trustAll:-2, t:'全镇信任 −2', s:'失信', ic:'💥'}, {money:2, t:'铜板 +2', s:'封口', ic:'🪙'}, {suspAll:1, t:'全镇怀疑 +1', s:'起疑', ic:'👀'}])
-    add(e.ic, '险中翻车·'+e.s, '撒谎且报错，'+e.t, {lie:true, ok:false}, {trustAll:e.trustAll, money:e.money, suspAll:e.suspAll});
-  // 笃定 6
-  for(const e of [{trustAll:2, t:'全镇信任 +2', s:'人心'}, {money:2, t:'铜板 +2', s:'财气'}, {suspAll:-1, t:'全镇怀疑 −1', s:'清白'}])
-    add('🦁', '笃定回报·'+e.s, '笃定又说对，'+e.t, {bold:true, ok:true}, {trustAll:e.trustAll, money:e.money, suspAll:e.suspAll});
-  for(const e of [{trustAll:-2, t:'全镇信任 −2', s:'人心'}, {money:-1, t:'铜板 −1', s:'财气'}, {suspAll:1, t:'全镇怀疑 +1', s:'清白'}])
-    add('🐢', '笃定翻车·'+e.s, '笃定却报错，'+e.t, {bold:true, ok:false}, {trustAll:e.trustAll, money:e.money, suspAll:e.suspAll});
-  // 保守 6
-  for(const e of [{trustAll:1, t:'全镇信任 +1', s:'人心'}, {money:1, t:'铜板 +1', s:'财气'}, {suspAll:-1, t:'全镇怀疑 −1', s:'清白'}])
-    add('🕊️', '留余地回报·'+e.s, '留余地又说对，'+e.t, {bold:false, ok:true}, {trustAll:e.trustAll, money:e.money, suspAll:e.suspAll});
-  for(const e of [{trustAll:-1, t:'全镇信任 −1', s:'人心'}, {money:-1, t:'铜板 −1', s:'财气'}, {suspAll:1, t:'全镇怀疑 +1', s:'清白'}])
-    add('🐌', '留余地翻车·'+e.s, '留余地却报错，'+e.t, {bold:false, ok:false}, {trustAll:e.trustAll, money:e.money, suspAll:e.suspAll});
-  // 日辰 14
-  for(let d=0; d<7; d++){
-    add('🌅', '第'+(d+1)+'天·好兆', '第'+(d+1)+'天报对，全镇信任 +3', {day:d, ok:true}, {trustAll:3});
-    add('🌑', '第'+(d+1)+'天·坏兆', '第'+(d+1)+'天报错，全镇信任 −3', {day:d, ok:false}, {trustAll:-3});
-  }
-  // 天气 × 笃定 12
-  for(let w=0;w<3;w++){
-    add('⚡', W2[w]+'·笃定对', '报'+W2[w]+'、笃定且报对，全镇信任 +2', {f:w, bold:true, ok:true}, {trustAll:2});
-    add('⚡', W2[w]+'·笃定错', '报'+W2[w]+'、笃定且报错，全镇信任 −2', {f:w, bold:true, ok:false}, {trustAll:-2});
-    add('🍃', W2[w]+'·稳妥对', '报'+W2[w]+'、留余地且报对，全镇信任 +1', {f:w, bold:false, ok:true}, {trustAll:1});
-    add('🍃', W2[w]+'·稳妥错', '报'+W2[w]+'、留余地且报错，全镇信任 −1', {f:w, bold:false, ok:false}, {trustAll:-1});
-  }
-  // 怀疑 6
-  add('🕯️', '回头是岸', '有人怀疑≥2 时报对，全镇信任 +2', {suspMin:2, ok:true}, {trustAll:2});
-  add('🕯️', '回头是岸·利', '有人怀疑≥2 时报对，铜板 +2', {suspMin:2, ok:true}, {money:2});
-  add('🕯️', '回头是岸·净', '有人怀疑≥2 时报对，全镇怀疑 −1', {suspMin:2, ok:true}, {suspAll:-1});
-  add('🧨', '对账风波', '有人怀疑≥2 时还报错，全镇信任 −2', {suspMin:2, ok:false}, {trustAll:-2});
-  add('🧨', '对账风波·散', '有人怀疑≥2 时还报错，全镇怀疑 +1', {suspMin:2, ok:false}, {suspAll:1});
-  add('🧨', '对账风波·补', '有人怀疑≥2 时还报错，铜板 +2', {suspMin:2, ok:false}, {money:2});
-  // 偏好+请求 18
-  for(let v=0;v<3;v++) for(let w=0;w<3;w++){
-    add('🎯', VS[v]+'·遂愿'+W2[w], '报'+W2[w]+'且报对又满足'+VS[v]+'所求，信任 +4', {f:w, ok:true, who:v}, {trustWho:{who:v, n:4}});
-    add('💔', VS[v]+'·失愿'+W2[w], '报'+W2[w]+'却报错且辜负'+VS[v]+'所求，信任 −4', {f:w, ok:false, who:v}, {trustWho:{who:v, n:-4}});
-  }
-  // 实际天气补贴 3
-  for(let w=0;w<3;w++) add('☔', '实况'+W2[w]+'补贴', '实际是'+W2[w]+'，铜板 +1', {a:w}, {money:1});
-  // 撒谎/保守/笃定 + 请求 9
-  for(let v=0;v<3;v++){
-    add('🎭', VS[v]+'·冒险的人情', '撒谎且满足'+VS[v]+'所求，信任 +2', {lie:true, who:v}, {trustWho:{who:v, n:2}});
-    add('🛡️', VS[v]+'·保守的人情', '留余地且满足'+VS[v]+'所求，信任 +2', {bold:false, who:v}, {trustWho:{who:v, n:2}});
-    add('🗡️', VS[v]+'·笃定的人情', '笃定且满足'+VS[v]+'所求，信任 +1', {bold:true, who:v}, {trustWho:{who:v, n:1}});
-  }
-  // 每日补贴 / 每日大清 14
-  for(let d=0; d<7; d++){
-    add('💼', '第'+(d+1)+'天·补贴', '第'+(d+1)+'天，铜板 +3', {day:d}, {money:3});
-    add('🧹', '第'+(d+1)+'天·大清', '第'+(d+1)+'天，全镇怀疑 −1', {day:d}, {suspAll:-1});
-  }
-  // 怀疑 1 6
-  add('🔎', '有人嘀咕·对', '有人怀疑≥1 时报对，全镇信任 +1', {suspMin:1, ok:true}, {trustAll:1});
-  add('🔎', '有人嘀咕·净', '有人怀疑≥1 时报对，全镇怀疑 −1', {suspMin:1, ok:true}, {suspAll:-1});
-  add('🔎', '有人嘀咕·财', '有人怀疑≥1 时报对，铜板 +1', {suspMin:1, ok:true}, {money:1});
-  add('😾', '有人嘀咕·错', '有人怀疑≥1 时报错，全镇信任 −1', {suspMin:1, ok:false}, {trustAll:-1});
-  add('😾', '有人嘀咕·疑', '有人怀疑≥1 时报错，全镇怀疑 +1', {suspMin:1, ok:false}, {suspAll:1});
-  add('😾', '有人嘀咕·补', '有人怀疑≥1 时报错，铜板 +1', {suspMin:1, ok:false}, {money:1});
-  // 扫兴+报对 3
-  for(let v=0;v<3;v++) add('🙁', VS[v]+'·空等', '报对但没满足'+VS[v]+'所求，信任 −2', {missedWho:v, ok:true}, {trustWho:{who:v, n:-2}});
-  // 实际天气 × 笃定 6
-  for(let w=0;w<3;w++){
-    add('🌈', '实况'+W2[w]+'·笃定', '实际是'+W2[w]+'且你笃定，全镇信任 +1', {a:w, bold:true}, {trustAll:1});
-    add('🌫️', '实况'+W2[w]+'·保守', '实际是'+W2[w]+'且你留余地，全镇怀疑 −1', {a:w, bold:false}, {suspAll:-1});
-  }
-  // 撒谎 + 天气 6
-  for(let w=0;w<3;w++){
-    add('💎', W2[w]+'·险对', '撒谎报'+W2[w]+'且报对，铜板 +2', {f:w, lie:true, ok:true}, {money:2});
-    add('🪤', W2[w]+'·险错', '撒谎报'+W2[w]+'且报错，铜板 +1', {f:w, lie:true, ok:false}, {money:1});
-  }
-  // 老实人 1
+  // 各人的脾性
+  add('☀️', '小桃盼晴', '报晴且报对，小桃信任 +5', {f:0, ok:true}, {trustWho:{who:1, n:5}});
+  add('🌧️', '小桃怕雨', '报雨还报错，小桃信任 −4', {f:1, ok:false}, {trustWho:{who:1, n:-4}});
+  add('🌾', '阿麦盼雨', '报雨且报对，阿麦信任 +4', {f:1, ok:true}, {trustWho:{who:0, n:4}});
+  add('🌪️', '阿麦怕风暴', '报风暴还报错，阿麦信任 −4', {f:2, ok:false}, {trustWho:{who:0, n:-4}});
+  add('🎣', '老海盼晴', '报晴且报对，老海信任 +5', {f:0, ok:true}, {trustWho:{who:2, n:5}});
+  add('⛈️', '老海怕风暴', '报风暴还报错，老海信任 −4', {f:2, ok:false}, {trustWho:{who:2, n:-4}});
+  // 天气的账
+  add('☔', '雨天生意', '报雨且报对，铜板 +2', {f:1, ok:true}, {money:2});
+  add('🌞', '晴天好心情', '报晴且报对，全镇信任 +1', {f:0, ok:true}, {trustAll:1});
+  add('🚨', '风暴预警立功', '报风暴且报对，全镇信任 +2', {f:2, ok:true}, {trustAll:2});
+  add('😮‍💨', '风暴白折腾', '报风暴却报错，全镇信任 −2', {f:2, ok:false}, {trustAll:-2});
+  // 人情往来
+  for(let v=0; v<3; v++) add('🧧', VS[v]+'的小赏', '满足'+VS[v]+'所求，铜板 +1', {who:v}, {money:1});
+  for(let v=0; v<3; v++) add('😔', VS[v]+'空等', '报对但没满足'+VS[v]+'所求，信任 −1', {missedWho:v, ok:true}, {trustWho:{who:v, n:-1}});
+  for(let v=0; v<3; v++) add('🎭', VS[v]+'·冒险的人情', '撒谎且满足'+VS[v]+'所求，信任 +2', {lie:true, who:v}, {trustWho:{who:v, n:2}});
+  // 怀疑
+  add('🕯️', '回头是岸', '有人怀疑≥2 时报对，全镇怀疑 −1', {suspMin:2, ok:true}, {suspAll:-1});
+  add('🧨', '对账风波', '有人怀疑≥2 时报错，全镇怀疑 +1', {suspMin:2, ok:false}, {suspAll:1});
+  // 脾气与口气
   add('😇', '老实人', '照仪器最可能报且报对，全镇信任 +1', {lie:false, ok:true}, {trustAll:1});
-  for(let v=0;v<3;v++){
-    add('🫶', VS[v]+'·投桃报李', '满足'+VS[v]+'所求且报对，'+VS[v]+'怀疑 −1', {who:v, ok:true}, {suspWho:{who:v, n:-1}});
-    add('🥀', VS[v]+'·埋怨', '满足'+VS[v]+'所求却报错，'+VS[v]+'怀疑 +1', {who:v, ok:false}, {suspWho:{who:v, n:1}});
-    add('❄️', VS[v]+'·雪上加霜', VS[v]+'求了没被满足又报错，信任 −3', {missedWho:v, ok:false}, {trustWho:{who:v, n:-3}});
-    add('🗿', VS[v]+'·白笃定', VS[v]+'求了没被满足而你还笃定，信任 −2', {missedWho:v, bold:true}, {trustWho:{who:v, n:-2}});
-    add('🧧', '满足'+VS[v]+'的小赏', '满足'+VS[v]+'所求，铜板 +1', {who:v}, {money:1});
-  }
-  for(let w=0;w<3;w++){
-    add('🌤️', '实况'+W2[w]+'·相符', '实际是'+W2[w]+'且报对，全镇信任 +1', {a:w, ok:true}, {trustAll:1});
-    add('🌧️', '实况'+W2[w]+'·不符', '实际是'+W2[w]+'却报错，全镇怀疑 +1', {a:w, ok:false}, {suspAll:1});
-    add('🪄', W2[w]+'·彩头', '报'+W2[w]+'且报对，铜板 +1', {f:w, ok:true}, {money:1});
-    add('🩹', W2[w]+'·兜底', '报'+W2[w]+'且报错，铜板 +1', {f:w, ok:false}, {money:1});
-  }
-  add('🔥', '敢赌的人', '撒谎且笃定，全镇信任 +1', {lie:true, bold:true}, {trustAll:1});
-  add('🕴️', '敢赌的赏', '撒谎但留余地，铜板 +1', {lie:true, bold:false}, {money:1});
-  add('😵', '千夫所指', '有人怀疑到 3 还报对，全镇信任 +2', {suspMin:3, ok:true}, {trustAll:2});
-  add('🧱', '墙倒众人推', '有人怀疑到 3 还报错，全镇信任 −2', {suspMin:3, ok:false}, {trustAll:-2});
+  add('🕊️', '留余地', '报对且留余地，全镇怀疑 −1', {bold:false, ok:true}, {suspAll:-1});
+  add('🐢', '笃定翻车', '笃定却报错，全镇怀疑 +1', {bold:true, ok:false}, {suspAll:1});
+  add('⚡', '笃定成神', '笃定且报对，全镇信任 +1', {bold:true, ok:true}, {trustAll:1});
 })();
 function ruleMatch(c, ctx){
   if(c.f !== undefined && ctx.f !== c.f) return false;
@@ -1049,7 +984,6 @@ function renderDay(){
     (pending ? '<div class="card"><div class="label">老钱的交易</div><div>收下铜板，还是拒绝？</div><div class="bribe"><button class="ok" data-act="bribe" data-v="1">收下 +' + D.bribe + '</button><button data-act="bribe" data-v="0">婉拒</button></div></div>' : '') +
     confHtml +
     shopHtml +
-    rulesCard() +
     trustCard() + moneyCard() +
     (pending || state.conf ? '' :
       (state.pick === null
@@ -1194,7 +1128,7 @@ function confirm(bold){
   wtag.textContent = (forced ? '🔧 造云机生效 · ' : '') + '实际 ' + IC[a] + WN[a] + ' · 你报的是 ' + IC[f] + WN[f];
   wtag.classList.add('show');
   ui.innerHTML =
-    '<div class="card"><div class="label">' + (state.unstable[state.d-1] ? '📟 今天的仪器读数偏了' : '📟 今天的仪器读数正常') + (coin > 0 ? ' · 🪙 老钱红包 +' + coin : '') + (lieWin ? ' · 神预言：信任额外 +4' : '') + (firedRules.length ? ' · 📜 ' + firedRules.map(r => r.name).join('、') : '') + '</div>' + rows.join('') + '</div>' + trustCard() + moneyCard() +
+    '<div class="card"><div class="label">' + (state.unstable[state.d-1] ? '📟 今天的仪器读数偏了' : '📟 今天的仪器读数正常') + (coin > 0 ? ' · 🪙 老钱红包 +' + coin : '') + (lieWin ? ' · 神预言：信任额外 +4' : '') + '</div>' + rows.join('') + '</div>' + trustCard() + moneyCard() +
     '<button class="next" data-act="' + (state.d < 7 ? 'day' : 'end') + '">' + (state.d < 7 ? '下一天' : '看结局') + '</button>';
 }
 function end(){
@@ -1280,7 +1214,7 @@ const raycaster = new THREE.Raycaster();
 const pointerV = new THREE.Vector2();
 const clueHitMap = {
   ants: () => [ants], dragon: () => [dragons], birdsLow: () => birds, birdsHigh: () => birds,
-  dew: () => dewHits, mist: () => [hitMist], sunset: () => [hitSun], windFast: () => [anemo],
+  dew: () => dewHits, mist: () => [mistGroup], sunset: () => [hitSun], windFast: () => [anemo],
   chop: () => [hitChop], darkLow: () => clouds.slice(0, 3), thunder: () => clouds.slice(0, 3)
 };
 canvas.addEventListener('pointerdown', e => {
@@ -1445,6 +1379,10 @@ function animate(){
   }
   dewMat.opacity += ((clueFx.dew ? 0.9 : 0) - dewMat.opacity) * k;
   dew.visible = dewMat.opacity > 0.03;
+  mistGroup.visible = !!clueFx.mist;
+  if(mistGroup.visible){ mistPuffs.forEach((m, i) => { m.position.x = (-1.4 + i*0.9) + Math.sin(now*0.6 + i)*0.25; }); }
+  chopGroup.visible = !!clueFx.chop;
+  if(chopGroup.visible){ chopGroup.children.forEach((c, i) => { const sc = 1 + Math.sin(now*2 + i)*0.12; c.scale.set(sc, sc, 1); }); }
 
   const vs = state.visitors || [];
   for(let i=0;i<chars.length;i++){
