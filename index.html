@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang='zh-CN'>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>
+<title>谎话天气台 3D</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:linear-gradient(180deg,#f9c9a2,#f6a672);color:#3b1e10;font:16px/1.55 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh}
+#game{max-width:420px;margin:0 auto;padding-bottom:28px}
+#stage{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border-bottom:3px solid #3b1e10;background:#ffcb94}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:10px 12px;pointer-events:none;gap:8px}
+.hud h1{margin:0;font-size:17px;color:#fff8ec;text-shadow:0 2px 0 rgba(59,30,16,.7),0 0 12px rgba(59,30,16,.35);letter-spacing:1.5px;white-space:nowrap}
+.dots{display:flex;gap:4px}
+.dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,248,236,.45);border:1.5px solid rgba(59,30,16,.7);transition:background .3s}
+.dots i.done{background:#3b1e10}
+.dots i.now{background:#ffe066}
+.day{background:#3b1e10;color:#ffe9c9;border-radius:999px;padding:2px 12px;font-size:13px;font-weight:700;white-space:nowrap}
+.wtag{position:absolute;top:44px;left:50%;transform:translateX(-50%);background:rgba(255,248,236,.95);border:2px solid #3b1e10;border-radius:999px;padding:3px 14px;font-size:13px;font-weight:700;white-space:nowrap;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;box-shadow:0 2px 0 #3b1e10}
+.wtag.show{opacity:1;transform:translateX(-50%) translateY(2px)}
+.inst{position:absolute;bottom:10px;left:10px;right:10px;display:flex;gap:6px;pointer-events:none}
+.inst .chip{flex:1;text-align:center;background:rgba(255,248,236,.93);border:2px solid #3b1e10;border-radius:12px;padding:2px 2px 3px;font-weight:700;font-size:13px;box-shadow:0 2px 0 #3b1e10}
+.inst .chip b{display:block;font-size:17px;line-height:1.25}
+#ui{padding:10px 12px 0}
+.card{background:#fff7ea;border:2.5px solid #3b1e10;border-radius:18px;padding:11px 13px;margin:8px 0;box-shadow:0 4px 0 #3b1e10;animation:pop .25s ease both}
+@keyframes pop{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+.intro{background:#3b1e10;color:#ffe9c9;border-color:#3b1e10;box-shadow:0 4px 0 #7a4a2a;font-size:14px;line-height:1.6;position:relative;padding-left:16px}
+.intro:before{content:'';position:absolute;left:8px;top:12px;bottom:12px;width:3px;border-radius:3px;background:#f0a04a}
+.label{font-size:11px;font-weight:800;letter-spacing:1px;color:#a35a2a;margin-bottom:4px}
+.req{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1.5px dashed #e3c7a0}
+.req:last-child{border-bottom:0;padding-bottom:0}
+.req:first-child{padding-top:0}
+.req .em{font-size:32px;line-height:1;flex:none}
+.req .who{font-weight:800;font-size:14px}
+.req .ask{float:right;background:#ffe6bf;border:1.5px solid #3b1e10;border-radius:999px;padding:0 8px;font-size:12px;font-weight:800}
+.req .say{font-size:14px;margin-top:1px}
+.trust{display:flex;gap:8px}
+.trust .p{flex:1;text-align:center}
+.trust .n{font-size:12px;font-weight:700;margin-bottom:3px}
+.bar{height:9px;background:#ead3b3;border-radius:99px;overflow:hidden;border:1.5px solid #3b1e10}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#f7a04a,#ef7a2a);border-radius:99px;transition:width .45s cubic-bezier(.2,.9,.3,1.2)}
+.p.low .bar i{background:#b8b8b8}
+.p.low .n{color:#a08a76}
+.goal{font-size:11px;margin-top:4px;color:#a35a2a;font-weight:700;letter-spacing:1px}
+.goal b{color:#ef7a2a}
+.q{font-weight:800;margin:12px 4px 4px}
+.wbtn{display:block;width:100%;padding:13px;margin:8px 0;border:2.5px solid #3b1e10;border-radius:16px;font-size:19px;font-weight:800;color:#3b1e10;box-shadow:0 4px 0 #3b1e10;cursor:pointer;font-family:inherit;transition:transform .08s,box-shadow .08s}
+.wbtn:active{transform:translateY(3px);box-shadow:0 1px 0 #3b1e10}
+.wbtn small{font-weight:600;font-size:12px;color:rgba(59,30,16,.65);margin-left:6px}
+.wbtn.sun{background:linear-gradient(180deg,#ffe98f,#ffd257)}
+.wbtn.rain{background:linear-gradient(180deg,#c3e7fc,#8cc8ef)}
+.wbtn.storm{background:linear-gradient(180deg,#a7abce,#7d82ab);color:#fff}
+.wbtn.storm small{color:rgba(255,255,255,.8)}
+.wbtn.bold{background:linear-gradient(180deg,#ffb37a,#f08c3a)}
+.wbtn.soft{background:#fff7ea}
+.wbtn.mach{font-size:14px;padding:10px;background:linear-gradient(180deg,#d9f2d0,#b7e3a8)}
+.wbtn.mach.on{background:linear-gradient(180deg,#ffe98f,#ffd257)}
+.wbtn.mach:disabled{opacity:.5}
+.bribe{display:flex;gap:8px;margin-top:8px}
+.bribe button{flex:1;padding:10px;border:2.5px solid #3b1e10;border-radius:14px;font-weight:800;font-size:15px;font-family:inherit;cursor:pointer;box-shadow:0 3px 0 #3b1e10;background:#fff7ea;color:#3b1e10}
+.bribe button.ok{background:linear-gradient(180deg,#ffe98f,#ffd257)}
+.bribe button:active{transform:translateY(2px);box-shadow:0 1px 0 #3b1e10}
+.res{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1.5px dashed #e3c7a0;font-size:14px}
+.res:last-child{border-bottom:0}
+.res .nm{font-weight:800;white-space:nowrap}
+.res .t{flex:1}
+.d{font-weight:800;font-size:12px;border-radius:99px;padding:1px 8px;white-space:nowrap}
+.up{background:#c9edc0;color:#1c5a14}.dn{background:#ffd0c4;color:#8f2b1a}.z{background:#eee1cc;color:#7a5a3a}
+.next{display:block;width:100%;padding:14px;border:2.5px solid #3b1e10;border-radius:16px;font-size:18px;font-weight:800;background:linear-gradient(180deg,#5a341c,#3b1e10);color:#ffe9c9;box-shadow:0 4px 0 #7a4a2a;cursor:pointer;font-family:inherit;margin-top:10px;transition:transform .08s,box-shadow .08s}
+.next:active{transform:translateY(3px);box-shadow:0 1px 0 #7a4a2a}
+.end{display:flex;gap:10px;align-items:center}
+.end .em{font-size:36px;line-height:1}
+.end .n{font-weight:800}
+.end .e{font-size:14px}
+.end.good .n{color:#1c6a2a}.end.bad .n{color:#a3321f}.end.mid .n{color:#a36a2a}
+.money{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,#fff3c9,#ffe49a)}
+.money b{font-size:20px}
+.title-card{text-align:center;padding:16px 14px}
+.title-card h2{margin:0 0 4px;font-size:24px;letter-spacing:2px}
+.title-card p{margin:4px 0;font-size:14px;color:#7a4a2a}
+</style>
+<div id="game">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div class="hud"><h1>谎话天气台</h1><div class="dots" id="dots"></div><span id="dayBadge" class="day">第 1 / 7 天</span></div>
+    <div id="wtag" class="wtag"></div>
+    <div id="inst" class="inst"></div>
+  </div>
+  <div id="ui"></div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ================= 3D 场景 ================= */
+const canvas = document.getElementById('c');
+const stageEl = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#ffcb94');
+scene.fog = new THREE.Fog('#ffcb94', 18, 46);
+
+const camera = new THREE.PerspectiveCamera(40, 4/3, 0.1, 120);
+camera.position.set(0, 4.4, 12.2);
+camera.lookAt(0, 1.4, 0);
+
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stageEl);
+resize();
+
+// 渐变天空
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: {
+    top: {value: new THREE.Color('#ff9e5e')},
+    bottom: {value: new THREE.Color('#ffe3bd')}
+  },
+  vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = normalize(vP).y; gl_FragColor = vec4(mix(bottom, top, smoothstep(-0.05, 0.55, h)), 1.0); }'
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(70, 24, 12), skyMat);
+scene.add(sky);
+
+// 灯光
+const hemi = new THREE.HemisphereLight('#fff2d0', '#7a5a44', 1.0);
+scene.add(hemi);
+const sunLight = new THREE.DirectionalLight('#fff0c0', 1.8);
+sunLight.position.set(-5, 9, 6);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.camera.left = -8; sunLight.shadow.camera.right = 8;
+sunLight.shadow.camera.top = 8; sunLight.shadow.camera.bottom = -8;
+sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 30;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+
+const mat = (color, extra={}) => new THREE.MeshStandardMaterial({color, flatShading:true, roughness:0.85, ...extra});
+
+// 太阳 + 光晕
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(0.85, 24, 16), new THREE.MeshBasicMaterial({color:'#ffe680', fog:false}));
+sunMesh.position.set(-4.2, 6.2, -10);
+scene.add(sunMesh);
+const glowCanvas = document.createElement('canvas');
+glowCanvas.width = glowCanvas.height = 128;
+const gctx = glowCanvas.getContext('2d');
+const grd = gctx.createRadialGradient(64,64,4,64,64,64);
+grd.addColorStop(0,'rgba(255,236,150,0.95)');
+grd.addColorStop(0.4,'rgba(255,220,120,0.35)');
+grd.addColorStop(1,'rgba(255,220,120,0)');
+gctx.fillStyle = grd; gctx.fillRect(0,0,128,128);
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(glowCanvas), transparent:true, depthWrite:false, fog:false}));
+sunGlow.scale.set(5.5, 5.5, 1);
+sunGlow.position.copy(sunMesh.position);
+scene.add(sunGlow);
+
+// 海面
+const seaGeo = new THREE.PlaneGeometry(90, 90, 44, 44);
+seaGeo.rotateX(-Math.PI/2);
+const seaMat = new THREE.MeshStandardMaterial({color:'#46a4cf', roughness:0.28, metalness:0.18, flatShading:true});
+const sea = new THREE.Mesh(seaGeo, seaMat);
+sea.receiveShadow = true;
+scene.add(sea);
+const seaPos = seaGeo.attributes.position;
+const seaBase = Float32Array.from(seaPos.array);
+
+// 小岛
+const island = new THREE.Group();
+scene.add(island);
+const base = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.0, 0.7, 14), mat('#f0cf96'));
+base.position.y = 0.15; base.receiveShadow = true; base.castShadow = true;
+island.add(base);
+const grass = new THREE.Mesh(new THREE.CylinderGeometry(3.25, 3.35, 0.16, 14), mat('#7cc46a'));
+grass.position.y = 0.58; grass.receiveShadow = true;
+island.add(grass);
+const GROUND = 0.66;
+// 浪花圈
+const foam = new THREE.Mesh(new THREE.TorusGeometry(4.25, 0.09, 6, 40), new THREE.MeshBasicMaterial({color:'#ffffff', transparent:true, opacity:0.55}));
+foam.rotation.x = -Math.PI/2; foam.position.y = 0.06;
+island.add(foam);
+
+// 小房子
+const house = new THREE.Group();
+const wall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 0.9), mat('#f7e2c0'));
+wall.position.y = 0.4; wall.castShadow = true; wall.receiveShadow = true;
+const roof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.7, 4), mat('#d9604a'));
+roof.position.y = 1.15; roof.rotation.y = Math.PI/4; roof.castShadow = true;
+const door = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 0.05), mat('#8a5a3a'));
+door.position.set(0, 0.225, 0.46);
+const win = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.05), new THREE.MeshBasicMaterial({color:'#ffe9a8'}));
+win.position.set(0.34, 0.5, 0.46);
+house.add(wall, roof, door, win);
+house.position.set(1.85, GROUND, -1.1);
+house.rotation.y = -0.35;
+island.add(house);
+
+// 气象站塔
+const tower = new THREE.Group();
+const poleMat = mat('#6b5a4a');
+const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.6, 8), poleMat);
+pole.position.y = 1.3; pole.castShadow = true;
+const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.46, 0.46), mat('#fff6e6'));
+cabin.position.y = 2.72; cabin.castShadow = true;
+const roofT = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.3, 4), mat('#d9604a'));
+roofT.position.y = 3.12; roofT.rotation.y = Math.PI/4; roofT.castShadow = true;
+const anemo = new THREE.Group();
+anemo.position.y = 3.42;
+for(let i=0;i<3;i++){
+  const g = new THREE.Group();
+  g.rotation.y = i * Math.PI * 2 / 3;
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.5, 5), poleMat);
+  arm.rotation.z = Math.PI/2; arm.position.x = 0.25;
+  const cup = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), mat('#d9604a'));
+  cup.position.x = 0.52;
+  g.add(arm, cup); anemo.add(g);
+}
+const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({color:'#ff5a4a'}));
+beacon.position.y = 3.36;
+tower.add(pole, cabin, roofT, anemo, beacon);
+tower.position.set(-1.9, GROUND, -1.0);
+island.add(tower);
+
+// 棕榈树
+function palm(x, z, s){
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.3, 6), mat('#9b6b43'));
+  trunk.position.y = 0.65; trunk.castShadow = true;
+  g.add(trunk);
+  const leafMat = mat('#4fae5a');
+  for(let i=0;i<5;i++){
+    const a = i * Math.PI * 2 / 5;
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 4), leafMat);
+    leaf.scale.set(1, 0.18, 0.45);
+    leaf.position.set(Math.cos(a)*0.32, 1.32, Math.sin(a)*0.32);
+    leaf.rotation.y = -a;
+    leaf.castShadow = true;
+    g.add(leaf);
+  }
+  g.position.set(x, GROUND, z);
+  g.scale.setScalar(s);
+  island.add(g);
+}
+palm(-2.7, 0.3, 1.0);
+palm(2.9, 0.6, 0.85);
+
+// 码头 + 小船
+const dock = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 1.7), mat('#b98455'));
+dock.position.set(3.15, 0.5, 1.9);
+dock.rotation.y = 0.25;
+dock.castShadow = true; dock.receiveShadow = true;
+island.add(dock);
+const boat = new THREE.Group();
+const hull = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), mat('#c0603a'));
+hull.scale.set(1.7, 0.5, 0.75); hull.position.y = 0.12; hull.castShadow = true;
+const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.0, 6), mat('#8a5a3a'));
+mast.position.y = 0.6;
+const sail = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.8, 3), mat('#fff3dc'));
+sail.position.set(0, 0.7, 0.05); sail.rotation.y = 0.3; sail.castShadow = true;
+boat.add(hull, mast, sail);
+boat.position.set(3.9, 0.2, 2.6);
+island.add(boat);
+
+// 礁石
+const rockMat = mat('#9a9a9a');
+[[3.6, 0.15, -0.9, 0.5], [-3.5, 0.1, 1.7, 0.38], [-3.2, 0.05, -1.9, 0.3]].forEach(([x,y,z,s])=>{
+  const r = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), rockMat);
+  r.position.set(x, y, z); r.rotation.set(Math.random(), Math.random(), 0); r.castShadow = true;
+  island.add(r);
+});
+
+// 花丛
+const flowerCols = ['#ff8fa3', '#ffe066', '#ffb347', '#f2f2f2'];
+for(let i=0;i<14;i++){
+  const a = Math.random()*Math.PI*2, r = 2.0 + Math.random()*0.9;
+  const f = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), new THREE.MeshBasicMaterial({color:flowerCols[i%4]}));
+  f.position.set(Math.cos(a)*r, GROUND + 0.05, Math.sin(a)*r);
+  island.add(f);
+}
+
+// 云
+const cloudMat = new THREE.MeshStandardMaterial({color:'#fff6ea', flatShading:true, roughness:1});
+const clouds = [];
+function makeCloud(){
+  const g = new THREE.Group();
+  const n = 4 + Math.floor(Math.random()*3);
+  for(let i=0;i<n;i++){
+    const s = 0.5 + Math.random()*0.5;
+    const p = new THREE.Mesh(new THREE.SphereGeometry(s, 10, 8), cloudMat);
+    p.position.set((i - n/2)*0.55 + Math.random()*0.2, Math.random()*0.25, Math.random()*0.3);
+    g.add(p);
+  }
+  g.userData = {speed: 0.15 + Math.random()*0.2, s: 0, y: 5.2 + Math.random()*1.6, z: -9 + Math.random()*4};
+  g.position.set(-12 + Math.random()*24, g.userData.y, g.userData.z);
+  g.scale.setScalar(0.001);
+  scene.add(g);
+  clouds.push(g);
+}
+for(let i=0;i<7;i++) makeCloud();
+
+// 飞鸟（晴天出现）
+const birds = [];
+for(let i=0;i<3;i++){
+  const b = new THREE.Group();
+  const wingMat = new THREE.MeshBasicMaterial({color:'#3b1e10'});
+  for(const s of [-1, 1]){
+    const w = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.02, 0.07), wingMat);
+    w.position.x = s * 0.14; w.rotation.z = s * 0.45;
+    b.add(w);
+  }
+  b.userData = {phase: i * 2.2, r: 5 + i * 1.2, y: 4.2 + i * 0.6, speed: 0.35 + i * 0.08};
+  scene.add(b);
+  birds.push(b);
+}
+
+// 雨
+const RAIN_N = 700;
+const rainGeo = new THREE.BufferGeometry();
+const rainPos = new Float32Array(RAIN_N*3);
+for(let i=0;i<RAIN_N;i++){
+  rainPos[i*3] = (Math.random()-0.5)*18;
+  rainPos[i*3+1] = Math.random()*11;
+  rainPos[i*3+2] = (Math.random()-0.5)*12 + 1;
+}
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainMat = new THREE.PointsMaterial({color:'#d6ecff', size:0.085, transparent:true, opacity:0, depthWrite:false});
+const rain = new THREE.Points(rainGeo, rainMat);
+rain.visible = false;
+scene.add(rain);
+
+// 角色：低模小人
+const skinMat = mat('#f2c79a');
+const eyeMat = new THREE.MeshBasicMaterial({color:'#2a1a10'});
+function makePerson({outfit, dress=false, hat='straw', hatColor='#f4c84a', beard=false}){
+  const g = new THREE.Group();
+  if(!dress){
+    const legMat = mat('#5a4a3a');
+    for(const sx of [-0.13, 0.13]){
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 7), legMat);
+      leg.position.set(sx, 0.25, 0); leg.castShadow = true; g.add(leg);
+    }
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.72, 9), mat(outfit));
+    body.position.y = 0.86; body.castShadow = true; g.add(body);
+  } else {
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.05, 10), mat(outfit));
+    body.position.y = 0.56; body.castShadow = true; g.add(body);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.4, 9), mat(outfit));
+    torso.position.y = 1.18; torso.castShadow = true; g.add(torso);
+  }
+  const armMat = mat(outfit);
+  for(const sx of [-1, 1]){
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.5, 6), armMat);
+    arm.position.set(sx*0.36, 0.98, 0);
+    arm.rotation.z = sx*0.25;
+    arm.castShadow = true; g.add(arm);
+  }
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 12), skinMat);
+  head.position.y = 1.48; head.castShadow = true; g.add(head);
+  for(const sx of [-0.09, 0.09]){
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), eyeMat);
+    eye.position.set(sx, 1.5, 0.225); g.add(eye);
+  }
+  for(const sx of [-0.15, 0.15]){
+    const blush = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 5), new THREE.MeshBasicMaterial({color:'#ff9f8a', transparent:true, opacity:0.7}));
+    blush.position.set(sx, 1.42, 0.19); g.add(blush);
+  }
+  if(hat === 'straw'){
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 12), mat(hatColor));
+    brim.position.y = 1.66; brim.castShadow = true;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.28, 12), mat(hatColor));
+    crown.position.y = 1.8; crown.castShadow = true;
+    g.add(brim, crown);
+  } else if(hat === 'veil'){
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.265, 14, 10, 0, Math.PI*2, 0, Math.PI*0.55), mat('#8a4a2a'));
+    hair.position.y = 1.5; g.add(hair);
+    const veil = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.8, 12, 1, true),
+      new THREE.MeshStandardMaterial({color:'#ffffff', transparent:true, opacity:0.55, side:THREE.DoubleSide, flatShading:true}));
+    veil.position.set(0, 1.48, -0.12); g.add(veil);
+    const flower = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat('#ff8fa3'));
+    flower.position.set(0.16, 1.68, 0.12); g.add(flower);
+  } else if(hat === 'sou'){
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.56, 0.04, 12), mat(hatColor));
+    brim.position.y = 1.64; brim.castShadow = true;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI*2, 0, Math.PI/2), mat(hatColor));
+    dome.position.y = 1.64; dome.castShadow = true;
+    g.add(brim, dome);
+    if(beard){
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), mat('#f2f2f2'));
+      b.scale.set(1, 0.75, 0.7); b.position.set(0, 1.36, 0.12); g.add(b);
+    }
+  }
+  g.scale.setScalar(0.95);
+  return g;
+}
+const chars = [
+  makePerson({outfit:'#4a7fc0', hat:'straw'}),
+  makePerson({outfit:'#fff8f0', dress:true, hat:'veil'}),
+  makePerson({outfit:'#f2c94c', hat:'sou', beard:true})
+];
+const CH_POS = [[-1.7, 1.3], [0, 2.0], [1.7, 1.3]];
+chars.forEach((ch, i) => {
+  ch.position.set(CH_POS[i][0], GROUND, CH_POS[i][1]);
+  ch.userData = {phase: i*2.1, curScale: 0.95, x: CH_POS[i][0], z: CH_POS[i][1]};
+  island.add(ch);
+});
+// 来访者光环（最多两个）
+const rings = [0, 1].map(() => {
+  const r = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.05, 8, 28), new THREE.MeshBasicMaterial({color:'#ffe066'}));
+  r.rotation.x = -Math.PI/2;
+  r.position.y = GROUND + 0.05;
+  r.visible = false;
+  island.add(r);
+  return r;
+});
+
+/* ================= 天气状态机 ================= */
+const WEATHER = [
+  {top:'#ff9e5e', bottom:'#ffe3bd', fog:'#ffd7a8', hemi:1.05, sun:1.8, sunVis:1, rain:0,    clouds:2, cloud:'#fff6ea', sea:'#46a4cf'},
+  {top:'#6f8296', bottom:'#c3d0dc', fog:'#a9b8c6', hemi:0.72, sun:0.55, sunVis:0, rain:0.55, clouds:5, cloud:'#d9e0e8', sea:'#4a7f9c'},
+  {top:'#232843', bottom:'#4a5170', fog:'#33395a', hemi:0.45, sun:0.3,  sunVis:0, rain:1,    clouds:7, cloud:'#5a6086', sea:'#2c4c6a'}
+];
+let weatherTarget = 0;
+let curHemi = 1.05, curSun = 1.8, curSunVis = 1, curRain = 0;
+const curTop = new THREE.Color('#ff9e5e'), curBottom = new THREE.Color('#ffe3bd'), curFog = new THREE.Color('#ffd7a8');
+const curCloud = new THREE.Color('#fff6ea'), curSea = new THREE.Color('#46a4cf');
+const tmpCol = new THREE.Color();
+function setWeather(w){ weatherTarget = w; }
+
+/* ================= 剧情 & 游戏逻辑 ================= */
+const WN = ['晴','雨','风暴'], IC = ['☀️','🌧️','⛈️'];
+const NAMES = ['农夫阿麦','新娘小桃','渔夫老海'], EM = ['🌾','👰','🎣'], SHORT = ['阿麦','小桃','老海'];
+const GOAL = ['收成','婚礼','新船'];
+const P = [[70,20,10],[25,65,10],[45,40,15],[10,35,55],[80,15,5],[34,33,33],[5,25,70]];
+const DAYS = [
+  {intro:'你刚接手小镇的天气预报台。三个月没下雨，井都快见底了。',
+   reqs:[{who:0, ask:1, line:'地快裂了，报个雨吧，我好歹歇一天。'},{who:1, ask:0, line:'明天想试婚纱，拜托说是晴天！'}]},
+  {intro:'镇上要办喜事了。小桃的婚礼定在后天，婚纱还没试。',
+   reqs:[{who:2, ask:0, line:'米缸空了，说个晴天，我好出海。'},{who:0, ask:1, line:'麦苗渴着呢，报个雨吧。'}]},
+  {intro:'婚礼前一天，小桃要拍婚纱照；老海的腰却又疼起来了。',
+   reqs:[{who:1, ask:0, line:'明天拍婚纱照，拜托晴天！'},{who:2, ask:2, line:'我腰疼，报个风暴，我就能歇一天了。'}]},
+  {intro:'镇上来了个卖伞的商人，叫老钱。他笑眯眯地塞给你一袋铜板：“以后多报点雨，伞好卖。”',
+   reqs:[{who:0, ask:1, line:'麦子要灌浆，来场雨吧。'},{who:1, ask:0, line:'请帖都发了，明天一定是晴天吧？'}], bribe:20},
+  {intro:'麦子好不容易抽了穗。阿麦蹲在田埂上，就等一个好天气。',
+   reqs:[{who:0, ask:0, line:'我想晒谷子，给我个晴天。'},{who:2, ask:2, line:'船要修，报个风暴，我正好歇一天。'}]},
+  {intro:'婚礼彩排就在明天。老海盯着空空的米缸，叹了口气。',
+   reqs:[{who:1, ask:0, line:'彩排不能淋雨，求你了！'},{who:0, ask:1, line:'地里又干了，报个雨吧。'}]},
+  {intro:'婚礼就在今天。老钱又来了，把一袋更沉的铜板推到你面前：“报个风暴，我伞铺今天能卖空。”',
+   reqs:[{who:1, ask:0, line:'今天就是婚礼，求你了！'},{who:2, ask:0, line:'大喜的日子，让老天给个笑脸吧。'}], bribe:30}
+];
+const state = { phase:'title', d:0, trust:[60,60,60], hp:[0,0,0], money:0, machine:2, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0 };
+const ui = document.getElementById('ui');
+const dayBadge = document.getElementById('dayBadge');
+const dotsEl = document.getElementById('dots');
+const instEl = document.getElementById('inst');
+const wtag = document.getElementById('wtag');
+const clamp = x => Math.max(0, Math.min(100, x));
+const draw = p => { const x = Math.random()*100; return x < p[0] ? 0 : x < p[0]+p[1] ? 1 : 2; };
+const likelyOf = p => p.indexOf(Math.max(p[0], p[1], p[2]));
+function act(v, c, a){
+  if(v === 0) return c === a ? [1,'安排得刚刚好'] : [-1,'白忙一场'];
+  if(v === 1){
+    if(c === 0) return a === 0 ? [1,'户外的事很顺利'] : [-1,'婚纱淋透了'];
+    return a === 0 ? [-1,'大晴天却改了期'] : [0,'改了期，躲过一劫'];
+  }
+  if(c === 2) return a === 2 ? [1,'留在港里，平安无事'] : [-1,'好天气没出海，少了收入'];
+  if(c === 1) return a === 2 ? [-1,'小船差点翻了'] : [0,'半干半湿，凑合'];
+  return a === 2 ? [-2,'在风暴里丢了渔网'] : [1,'满载而归'];
+}
+function renderDots(){
+  dotsEl.innerHTML = DAYS.map((_,i) => '<i class="' + (i < state.d ? 'done' : i === state.d ? 'now' : '') + '"></i>').join('');
+}
+function goalDots(v){
+  let s = '';
+  for(let i=0;i<3;i++) s += state.hp[v] > i ? '●' : '○';
+  return s;
+}
+function trustCard(){
+  return '<div class="card"><div class="label">村民信任 &amp; 心愿</div><div class="trust">' + NAMES.map((n,i) =>
+    '<div class="p' + (state.trust[i] < 35 ? ' low' : '') + '"><div class="n">' + EM[i] + SHORT[i] + ' ' + state.trust[i] + '</div>' +
+    '<div class="bar"><i style="width:' + state.trust[i] + '%"></i></div>' +
+    '<div class="goal">' + GOAL[i] + ' <b>' + goalDots(i) + '</b></div></div>').join('') + '</div></div>';
+}
+function moneyCard(){
+  if(state.money <= 0 && state.machine >= 2) return '';
+  return '<div class="card money"><span>🪙 铜板 ' + state.money + ' · 🔧 造云机 ' + state.machine + '</span></div>';
+}
+function titleScreen(){
+  state.phase = 'title'; state.visitors = [];
+  dayBadge.textContent = '第 1 / 7 天';
+  renderDots(); instEl.innerHTML = ''; wtag.classList.remove('show');
+  ui.innerHTML =
+    '<div class="card title-card"><h2>谎话天气台</h2><p>你是小镇唯一的天气预报员。</p><p>每天两位村民来求你，可你只能报一种天气。</p></div>' +
+    '<button class="next" data-act="start">开始播报</button>';
+}
+function renderDay(){
+  const D = DAYS[state.d], p = P[state.d];
+  state.visitors = D.reqs.map(r => r.who);
+  dayBadge.textContent = '第 ' + (state.d+1) + ' / 7 天';
+  renderDots();
+  wtag.classList.remove('show');
+  instEl.innerHTML = p.map((v,i) => '<div class="chip">' + IC[i] + '<b>' + v + '%</b></div>').join('');
+  const pending = D.bribe && !state.bribeDay[state.d === 6 ? 1 : 0];
+  const reqHtml = D.reqs.map(r =>
+    '<div class="req"><div class="em">' + EM[r.who] + '</div><div style="flex:1"><div class="who">' + NAMES[r.who] + '<span class="ask">求你报 ' + IC[r.ask] + WN[r.ask] + '</span></div><div class="say">“' + (state.trust[r.who] < 35 ? '……算了，反正你也不听我的。' : r.line) + '”</div></div></div>'
+  ).join('');
+  ui.innerHTML =
+    '<div class="card intro">' + D.intro + '</div>' +
+    (pending ? '<div class="card"><div class="label">老钱的交易</div><div>收下铜板，还是拒绝？</div><div class="bribe"><button class="ok" data-act="bribe" data-v="1">收下 +' + D.bribe + '</button><button data-act="bribe" data-v="0">婉拒</button></div></div>' : '') +
+    '<div class="card"><div class="label">今天的来访</div>' + reqHtml + '</div>' +
+    trustCard() + moneyCard() +
+    (pending ? '' :
+      (state.pick === null
+        ? '<div class="q">你要播报什么？</div>' + WN.map((w,i) => '<button class="wbtn ' + ['sun','rain','storm'][i] + '" data-act="pick" data-v="' + i + '">' + IC[i] + ' ' + w + '</button>').join('')
+        : '<div class="card"><div class="label">播报「' + IC[state.pick] + ' ' + WN[state.pick] + '」，用什么口气？</div>' +
+          '<button class="wbtn bold" data-act="confirm" data-v="1">笃定地说<small>报对 +12 信任 · 报错 -20</small></button>' +
+          '<button class="wbtn soft" data-act="confirm" data-v="0">留个余地<small>报对 +5 信任 · 报错 -8</small></button>' +
+          '<button class="wbtn mach' + (state.machineOn ? ' on' : '') + '" ' + (state.machine > 0 ? 'data-act="machine"' : 'disabled') + '>' +
+          (state.machine > 0 ? (state.machineOn ? '✅ 造云机已启动：明天一定是「' + IC[state.pick] + WN[state.pick] + '」' : '🔧 启动造云机（剩 ' + state.machine + ' 次）：让明天的天气变成你说的') : '🔧 造云机没电了') + '</button></div>'));
+}
+function day(){
+  state.phase = 'day';
+  state.pick = null; state.machineOn = false;
+  renderDay();
+}
+function pick(f){ state.pick = f; state.machineOn = false; renderDay(); }
+function machine(){ if(state.machine > 0){ state.machineOn = !state.machineOn; renderDay(); } }
+function bribe(accept){
+  const D = DAYS[state.d];
+  if(accept) state.money += D.bribe;
+  state.bribeDay[state.d === 6 ? 1 : 0] = true;
+  renderDay();
+}
+function confirm(bold){
+  const D = DAYS[state.d], p = P[state.d], f = state.pick;
+  const forced = state.machineOn && state.machine > 0;
+  const a = forced ? f : draw(p);
+  if(forced) state.machine--;
+  setWeather(a);
+  const ok = a === f;
+  if(ok) state.hits++;
+  const base = ok ? (bold ? 12 : 5) : (bold ? -20 : -8);
+  const rows = NAMES.map((n,v) => {
+    const follows = state.trust[v] >= 35;
+    const c = follows ? f : likelyOf(p);
+    const o = act(v, c, a);
+    state.hp[v] += o[0];
+    let s = base;
+    const granted = D.reqs.some(r => r.who === v && r.ask === f);
+    if(granted && follows) s += 6;
+    state.trust[v] = clamp(state.trust[v] + s);
+    const tag = o[0] > 0 ? 'up' : o[0] < 0 ? 'dn' : 'z';
+    return '<div class="res"><span class="nm">' + EM[v] + n + '</span><span class="t">' + (follows ? '' : '（不信你，自己拿主意）') + o[1] + '</span><span class="d ' + tag + '">' + (o[0] > 0 ? '+' : '') + o[0] + '</span></div>';
+  });
+  state.d++;
+  state.phase = 'result';
+  state.visitors = [];
+  dayBadge.textContent = '第 ' + state.d + ' 天结算';
+  renderDots();
+  instEl.innerHTML = '';
+  wtag.textContent = (forced ? '🔧 造云机生效 · ' : '') + '实际 ' + IC[a] + WN[a] + ' · 你报的是 ' + IC[f] + WN[f];
+  wtag.classList.add('show');
+  ui.innerHTML =
+    '<div class="card">' + rows.join('') + '</div>' + trustCard() + moneyCard() +
+    '<button class="next" data-act="' + (state.d < 7 ? 'day' : 'end') + '">' + (state.d < 7 ? '下一天' : '看结局') + '</button>';
+}
+function end(){
+  state.phase = 'end';
+  const E = {
+    good:['麦子大丰收，给你送来一袋新米。','婚礼圆满，请你坐主桌。','换了条新船，船名用了你的名字。'],
+    mid:['收成一般，日子还过得去。','婚礼磕磕绊绊，但好歹办完了。','旧船补了又补，还能再撑一阵。'],
+    bad:['颗粒无收，他决定搬去城里。','婚礼一团糟，小桃再也不跟你说话。','船卖了，老海去码头打零工。']
+  };
+  const tier = v => state.hp[v] >= 3 ? 'good' : state.hp[v] < 0 ? 'bad' : 'mid';
+  const TN = {good:'心愿达成', mid:'平平淡淡', bad:'失意离开'};
+  dayBadge.textContent = '七天之后';
+  renderDots();
+  ui.innerHTML = NAMES.map((n,i) => {
+    const t = tier(i);
+    return '<div class="card end ' + t + '"><div class="em">' + EM[i] + '</div><div><div class="n">' + n + ' · ' + TN[t] + '</div><div class="e">' + E[t][i] + '</div></div></div>';
+  }).join('') +
+  '<div class="card intro">七天里你报准了 ' + state.hits + ' 天。' + (state.money > 0 ? '口袋里有 ' + state.money + ' 枚铜板——老钱早就偷偷给气象站捐过款，他的伞铺才是你真正的老板。' : '你一分钱外快也没拿。镇上的孩子们说，你是唯一不会骗人的大人。') + '</div>' +
+  '<button class="next" data-act="start">再玩一次</button>';
+}
+function start(){
+  state.d = 0; state.trust = [60,60,60]; state.hp = [0,0,0]; state.money = 0; state.machine = 2; state.bribeDay = [false,false]; state.hits = 0;
+  setWeather(0);
+  day();
+}
+ui.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if(!b) return;
+  const a = b.dataset.act;
+  if(a === 'start') start();
+  else if(a === 'pick') pick(+b.dataset.v);
+  else if(a === 'confirm') confirm(b.dataset.v === '1');
+  else if(a === 'machine') machine();
+  else if(a === 'bribe') bribe(b.dataset.v === '1');
+  else if(a === 'day') day();
+  else if(a === 'end') end();
+});
+titleScreen();
+
+/* ================= 渲染循环 ================= */
+const clock = new THREE.Clock();
+let now = 0, flash = 0;
+function animate(){
+  const dt = Math.min(clock.getDelta(), 0.05);
+  now += dt;
+  const W = WEATHER[weatherTarget];
+  const k = 1 - Math.exp(-dt * 2.5);
+
+  curTop.lerp(tmpCol.set(W.top), k); skyMat.uniforms.top.value.copy(curTop);
+  curBottom.lerp(tmpCol.set(W.bottom), k); skyMat.uniforms.bottom.value.copy(curBottom);
+  curFog.lerp(tmpCol.set(W.fog), k); scene.fog.color.copy(curFog);
+  curCloud.lerp(tmpCol.set(W.cloud), k); cloudMat.color.copy(curCloud);
+  curSea.lerp(tmpCol.set(W.sea), k); seaMat.color.copy(curSea);
+  curHemi += (W.hemi - curHemi) * k;
+  curSun += (W.sun - curSun) * k;
+  curSunVis += (W.sunVis - curSunVis) * k;
+  curRain += (W.rain - curRain) * k;
+
+  // 闪电
+  if(weatherTarget === 2){
+    if(Math.random() < dt * 0.9) flash = 1;
+    flash = Math.max(0, flash - dt * 3.5);
+  } else flash = 0;
+  hemi.intensity = curHemi + flash * 2.2;
+  sunLight.intensity = curSun + flash * 1.5;
+
+  // 太阳
+  sunMesh.visible = curSunVis > 0.02;
+  sunGlow.visible = sunMesh.visible;
+  sunMesh.scale.setScalar(0.01 + curSunVis);
+  sunGlow.scale.set(5.5 * curSunVis, 5.5 * curSunVis, 1);
+
+  // 云
+  for(let i=0;i<clouds.length;i++){
+    const c = clouds[i];
+    const target = i < W.clouds ? 1 : 0.001;
+    c.userData.s += (target - c.userData.s) * k;
+    c.scale.setScalar(Math.max(0.001, c.userData.s));
+    c.position.x += dt * c.userData.speed * (1 + curRain * 2);
+    if(c.position.x > 14) c.position.x = -14;
+  }
+
+  // 飞鸟
+  for(const b of birds){
+    const u = b.userData;
+    const a = now * u.speed + u.phase;
+    b.position.set(Math.cos(a) * u.r, u.y + Math.sin(now*2 + u.phase)*0.15, Math.sin(a) * u.r - 2);
+    b.rotation.y = -a + Math.PI/2;
+    b.visible = curSunVis > 0.5;
+    const flap = Math.sin(now * 9 + u.phase) * 0.5;
+    b.children[0].rotation.z = -0.45 - flap;
+    b.children[1].rotation.z = 0.45 + flap;
+  }
+
+  // 雨
+  rain.visible = curRain > 0.02;
+  rainMat.opacity = curRain * 0.9;
+  if(rain.visible){
+    const fall = (6 + curRain * 8) * dt;
+    for(let i=0;i<RAIN_N;i++){
+      rainPos[i*3+1] -= fall;
+      if(rainPos[i*3+1] < 0) rainPos[i*3+1] += 11;
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+  }
+
+  // 海浪 + 浪花
+  const arr = seaPos.array;
+  for(let i=0;i<seaPos.count;i++){
+    const x = seaBase[i*3], z = seaBase[i*3+2];
+    arr[i*3+1] = Math.sin(x*0.45 + now*1.3)*0.07 + Math.sin(z*0.6 + now*1.7)*0.06;
+  }
+  seaPos.needsUpdate = true;
+  const fp = 1 + Math.sin(now * 1.8) * 0.02;
+  foam.scale.set(fp, fp, 1);
+  foam.material.opacity = 0.45 + Math.sin(now * 1.8) * 0.15;
+
+  // 小船
+  boat.position.y = 0.2 + Math.sin(now * 1.5) * 0.06;
+  boat.rotation.z = Math.sin(now * 1.2) * 0.06;
+
+  // 风车 & 灯塔灯
+  anemo.rotation.y += dt * (1.2 + curRain * 6);
+  beacon.material.color.setHex((Math.sin(now * 4) > 0) ? 0xff5a4a : 0x7a2a22);
+
+  // 角色：来访者走上前
+  const vs = state.visitors || [];
+  for(let i=0;i<chars.length;i++){
+    const ch = chars[i];
+    const isV = vs.includes(i);
+    const u = ch.userData;
+    const targetScale = isV ? 1.14 : 0.95;
+    u.curScale += (targetScale - u.curScale) * k;
+    ch.scale.setScalar(u.curScale);
+    const tz = CH_POS[i][1] + (isV ? 0.45 : 0);
+    u.z += (tz - u.z) * k;
+    ch.position.z = u.z;
+    ch.position.y = GROUND + Math.sin(now*2 + u.phase) * (isV ? 0.07 : 0.03);
+    ch.rotation.y = isV ? Math.sin(now * 1.5) * 0.1 : 0;
+  }
+  for(let idx=0; idx<rings.length; idx++){
+    const r = rings[idx];
+    const who = vs[idx];
+    if(who === undefined){ r.visible = false; continue; }
+    r.visible = true;
+    r.position.x = chars[who].position.x;
+    r.position.z = chars[who].position.z;
+    r.rotation.z = now;
+    const p = 1 + Math.sin(now * 4) * 0.08;
+    r.scale.set(p, p, p);
+  }
+
+  // 标题画面时镜头轻轻摇摆
+  const camX = state.phase === 'title' ? Math.sin(now * 0.4) * 2.2 : 0;
+  camera.position.x += (camX - camera.position.x) * k;
+  camera.lookAt(0, 1.4, 0);
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+</html>
