@@ -789,7 +789,7 @@ const NAMES = ['农夫阿麦','新娘小桃','渔夫老海'], EM = ['🌾','👰
 const GOAL = ['收成','婚礼','新船'];
 const TIMES = ['清晨','上午','正午','午后','黄昏','入夜','子夜'];
 const CONF_LINES = ['你上次也这么说，结果我的地又白忙了一场！','你上次也这么说，我的婚纱又白试了！','你上次也这么说，我差点在风暴里丢了命！'];
-const BASE_P = [[70,20,10],[25,65,10],[45,40,15],[10,35,55],[80,15,5],[34,33,33],[5,25,70]];
+const BASE_P = [[72,18,10],[62,25,13],[48,32,20],[42,33,25],[38,33,29],[35,34,31],[34,33,33]];
 const DAYS = [
   {intro:'你刚接手小镇的天气预报台。三个月没下雨，井都快见底了。',
    reqs:[{who:0, ask:1, line:'地快裂了，报个雨吧，我好歹歇一天。'},{who:1, ask:0, line:'明天想试婚纱，拜托说是晴天！'}]},
@@ -803,7 +803,7 @@ const DAYS = [
    reqs:[{who:0, ask:0, line:'我想晒谷子，给我个晴天。'},{who:2, ask:2, line:'船要修，报个风暴，我正好歇一天。'}]},
   {intro:'婚礼彩排就在明天。老海盯着空空的米缸，叹了口气。',
    reqs:[{who:1, ask:0, line:'彩排不能淋雨，求你了！'},{who:0, ask:1, line:'地里又干了，报个雨吧。'}]},
-  {intro:'婚礼就在今天。老钱又来了，把一袋更沉的铜板推到你面前：“报个风暴，我伞铺今天能卖空。”',
+  {intro:'婚礼就在今天。老钱又来了，把一袋更沉的铜板推到你面前：“报个风暴，我伞铺今天能卖空。”天边红得发紫，连老海都说从没见过这种天。',
    reqs:[{who:1, ask:0, line:'今天就是婚礼，求你了！'},{who:2, ask:0, line:'大喜的日子，让老天给个笑脸吧。'}], bribe:30}
 ];
 const EVENTS = [
@@ -824,11 +824,11 @@ const CLUES = {
   1: [['🐦','燕子贴着地面飞','birdsLow'],['🐜','蚂蚁排着队搬家','ants'],['🪰','蜻蜓贴着水面低飞','dragon'],['🧦','晾的鱼干返潮了','mist']],
   2: [['💨','风车转得刹不住','windFast'],['🌊','海面翻起白浪','chop'],['🌩️','乌云压得很低','darkLow'],['🔊','远处隐约有闷雷','thunder']]
 };
-function makeOmen(p, r){
+function makeOmen(p, r, acc){
   const dom = likelyOf(p);
   const clues = [], used = new Set();
   for(let i=0;i<3;i++){
-    const t = r() < 0.62 ? dom : (dom + 1 + Math.floor(r()*2)) % 3;
+    const t = r() < (acc === undefined ? 0.62 : acc) ? dom : (dom + 1 + Math.floor(r()*2)) % 3;
     const pool = CLUES[t];
     let k = Math.floor(r()*pool.length);
     for(let tries=0; tries<4 && used.has(t+'-'+k); tries++) k = (k+1) % pool.length;
@@ -1259,23 +1259,31 @@ function start(mode){
   state.events = makeEvents(rng);
   state.trueProbs = makeProbs(rng);
   state.shownProbs = []; state.unstable = []; state.omens = [];
-  const badIdx = new Set();
-  const badCount = 3 + Math.floor(rng() * 2);
-  while(badIdx.size < badCount) badIdx.add(Math.floor(rng() * 7));
+  // 难度曲线：前两天天色明显、仪器可信、线索准；越往后越难猜
+  const BIAS_P = [0, 0, 0.25, 0.45, 0.65, 0.85, 1.0];
+  const CLUE_ACC = [0.95, 0.9, 0.8, 0.68, 0.56, 0.46, 0.38];
   for(let i=0;i<7;i++){
+    if(i === 6){
+      // 第7天·假象日：仪表和天象都指向晴，真实却是风暴——只有造云机能把预报变成真的
+      state.trueProbs[i] = [0, 0, 100];
+      state.shownProbs.push([88, 7, 5]);
+      state.unstable.push(true);
+      state.omens.push(makeOmen([88, 7, 5], rng, 0.98));
+      continue;
+    }
     const tp = state.trueProbs[i];
-    const bad = badIdx.has(i);
+    const bad = rng() < BIAS_P[i];
     state.unstable.push(bad);
     if(bad){
       const dom = likelyOf(tp);
       const other = (dom + 1 + Math.floor(rng()*2)) % 3;
       const q = tp.slice();
-      const sh = 20 + Math.floor(rng()*12);
+      const sh = 12 + i * 2 + Math.floor(rng() * 8);
       q[dom] = Math.max(8, q[dom] - sh);
       q[other] += sh;
       state.shownProbs.push(q);
     } else state.shownProbs.push(tp.slice());
-    state.omens.push(makeOmen(tp, rng));
+    state.omens.push(makeOmen(tp, rng, CLUE_ACC[i]));
   }
   state.dayRules = [];
   for(let i=0;i<7;i++){
