@@ -601,63 +601,148 @@ const eyeMat = new THREE.MeshBasicMaterial({color:'#2a1a10'});
 function makePerson({outfit, dress=false, hat='straw', hatColor='#f4c84a', beard=false}){
   const g = new THREE.Group();
   const arms = [];
+
   if(!dress){
+    // 腿 + 靴子
     const legMat = mat('#5a4a3a');
+    const bootMat = mat(hat === 'sou' ? '#d9a42e' : '#4a3524');
     for(const sx of [-0.13, 0.13]){
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 7), legMat);
-      leg.position.set(sx, 0.25, 0); leg.castShadow = true; g.add(leg);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.45, 8), legMat);
+      leg.position.set(sx, 0.26, 0); leg.castShadow = true; g.add(leg);
+      const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.12, 0.18, 8), bootMat);
+      boot.position.set(sx, 0.09, 0.02); boot.castShadow = true; g.add(boot);
     }
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.72, 9), mat(outfit));
+    // 躯干 + 腰带
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.34, 0.72, 12), mat(outfit));
     body.position.y = 0.86; body.castShadow = true; g.add(body);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.345, 0.07, 12), mat('#3a2a1a'));
+    belt.position.y = 0.74; g.add(belt);
+    if(hat === 'straw'){
+      // 农夫：背带 + 补丁
+      for(const sx of [-0.14, 0.14]){
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.5, 0.05), mat('#3f6fb0'));
+        strap.position.set(sx, 1.0, 0.27); g.add(strap);
+      }
+      const patch = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.03), mat('#e8d9b0'));
+      patch.position.set(0.14, 0.9, 0.3); g.add(patch);
+    }
+    if(hat === 'sou'){
+      // 渔夫：雨衣纽扣
+      for(let i=0;i<3;i++){
+        const btn = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), mat('#6b5a3a'));
+        btn.position.set(0, 1.05 - i*0.13, 0.3); g.add(btn);
+      }
+    }
   } else {
-    const body = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.05, 10), mat(outfit));
-    body.position.y = 0.56; body.castShadow = true; g.add(body);
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.4, 9), mat(outfit));
+    // 婚纱
+    const skirt = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.05, 14), mat(outfit));
+    skirt.position.y = 0.56; skirt.castShadow = true; g.add(skirt);
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.4, 12), mat(outfit));
     torso.position.y = 1.18; torso.castShadow = true; g.add(torso);
+    const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.035, 8, 16), mat('#ffd6e0'));
+    ribbon.rotation.x = Math.PI/2; ribbon.position.y = 1.02; g.add(ribbon);
   }
+
+  // 手臂 + 手
   const armMat = mat(outfit);
   for(const sx of [-1, 1]){
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.5, 6), armMat);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.065, 0.5, 8), armMat);
     arm.position.set(sx*0.36, 0.98, 0);
     arm.rotation.z = sx*0.25;
     arm.userData.baseZ = sx * 0.25;
-    arm.castShadow = true; g.add(arm);
+    arm.castShadow = true;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), skinMat);
+    hand.position.set(0, -0.27, 0);
+    arm.add(hand);
+    g.add(arm);
     arms.push(arm);
   }
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 12), skinMat);
+
+  // 脖子 + 头
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.14, 8), skinMat);
+  neck.position.y = 1.27; g.add(neck);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 18, 14), skinMat);
   head.position.y = 1.48; head.castShadow = true; g.add(head);
   for(const sx of [-0.09, 0.09]){
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 5), eyeMat);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), eyeMat);
     eye.position.set(sx, 1.5, 0.225); g.add(eye);
+    if(!(hat === 'sou' && beard)){
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.02, 0.02), eyeMat);
+      brow.position.set(sx, 1.555, 0.235); g.add(brow);
+    }
   }
   for(const sx of [-0.15, 0.15]){
     const blush = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 5), new THREE.MeshBasicMaterial({color:'#ff9f8a', transparent:true, opacity:0.7}));
     blush.position.set(sx, 1.42, 0.19); g.add(blush);
   }
+
   if(hat === 'straw'){
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 12), mat(hatColor));
+    // 草帽 + 红带
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 16), mat(hatColor));
     brim.position.y = 1.66; brim.castShadow = true;
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.28, 12), mat(hatColor));
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.28, 16), mat(hatColor));
     crown.position.y = 1.8; crown.castShadow = true;
-    g.add(brim, crown);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.305, 0.315, 0.05, 16), mat('#c94a3a'));
+    band.position.y = 1.69;
+    g.add(brim, crown, band);
+    // 嘴里叼的麦穗
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 5), mat('#d9b45a'));
+    stalk.position.set(0.2, 1.4, 0.22); stalk.rotation.z = -0.6; g.add(stalk);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), mat('#f2c94c'));
+    ear.position.set(0.3, 1.5, 0.24); g.add(ear);
+    // 草叉
+    const fork = new THREE.Group();
+    const fpole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.5, 6), mat('#8a5a3a'));
+    fpole.position.y = 0.75; fpole.castShadow = true; fork.add(fpole);
+    for(const fx of [-0.07, 0, 0.07]){
+      const prong = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4), mat('#9a9a9a'));
+      prong.position.set(fx, 1.58, 0); prong.rotation.z = -fx * 0.9; fork.add(prong);
+    }
+    fork.position.set(-0.52, 0, 0.02); fork.rotation.z = 0.1; g.add(fork);
   } else if(hat === 'veil'){
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.265, 14, 10, 0, Math.PI*2, 0, Math.PI*0.55), mat('#8a4a2a'));
+    // 头发 + 发髻 + 头纱 + 花冠
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.265, 16, 12, 0, Math.PI*2, 0, Math.PI*0.55), mat('#8a4a2a'));
     hair.position.y = 1.5; g.add(hair);
-    const veil = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.8, 12, 1, true),
-      new THREE.MeshStandardMaterial({color:'#ffffff', transparent:true, opacity:0.55, side:THREE.DoubleSide, flatShading:true}));
-    veil.position.set(0, 1.48, -0.12); g.add(veil);
-    const flower = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat('#ff8fa3'));
-    flower.position.set(0.16, 1.68, 0.12); g.add(flower);
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), mat('#8a4a2a'));
+    bun.position.set(0, 1.6, -0.25); g.add(bun);
+    const veil = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.85, 16, 1, true),
+      new THREE.MeshStandardMaterial({color:'#ffffff', transparent:true, opacity:0.5, side:THREE.DoubleSide, flatShading:true}));
+    veil.position.set(0, 1.46, -0.13); g.add(veil);
+    for(let i=0;i<7;i++){
+      const a = i / 7 * Math.PI * 2;
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), mat(i % 2 ? '#ff8fa3' : '#ffe066'));
+      fl.position.set(Math.cos(a)*0.22, 1.7 + Math.sin(a)*0.02, Math.sin(a)*0.22 - 0.02); g.add(fl);
+    }
+    // 手捧花
+    const bouquet = new THREE.Group();
+    for(let i=0;i<7;i++){
+      const a = i / 7 * Math.PI * 2;
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(i % 2 ? '#ff8fa3' : '#ffd6e0'));
+      fl.position.set(Math.cos(a)*0.12, 0.02 + Math.sin(a)*0.1, Math.cos(a)*0.05);
+      bouquet.add(fl);
+    }
+    const wrap = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 8), mat('#9fd6a0'));
+    wrap.position.y = -0.14; bouquet.add(wrap);
+    bouquet.position.set(0, 0.98, 0.42); g.add(bouquet);
   } else if(hat === 'sou'){
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.56, 0.04, 12), mat(hatColor));
+    // 渔夫：防水帽 + 白胡子 + 白眉 + 鱼竿
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.56, 0.04, 16), mat(hatColor));
     brim.position.y = 1.64; brim.castShadow = true;
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI*2, 0, Math.PI/2), mat(hatColor));
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10, 0, Math.PI*2, 0, Math.PI/2), mat(hatColor));
     dome.position.y = 1.64; dome.castShadow = true;
     g.add(brim, dome);
     if(beard){
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), mat('#f2f2f2'));
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), mat('#f2f2f2'));
       b.scale.set(1, 0.75, 0.7); b.position.set(0, 1.36, 0.12); g.add(b);
+      for(const sx of [-0.09, 0.09]){
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.02), mat('#f2f2f2'));
+        brow.position.set(sx, 1.555, 0.24); g.add(brow);
+      }
     }
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 1.3, 6), mat('#6b4a2a'));
+    rod.position.set(0.5, 1.1, 0.1); rod.rotation.z = -0.55; g.add(rod);
+    const line = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.7, 4), new THREE.MeshBasicMaterial({color:'#ffffff'}));
+    line.position.set(0.86, 0.82, 0.1); g.add(line);
   }
   g.scale.setScalar(0.95);
   g.userData.arms = arms;
