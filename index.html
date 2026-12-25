@@ -61,6 +61,10 @@ body{background:linear-gradient(180deg,#f9c9a2,#f6a672);color:#3b1e10;font:16px/
 .bribe button{flex:1;padding:10px;border:2.5px solid #3b1e10;border-radius:14px;font-weight:800;font-size:15px;font-family:inherit;cursor:pointer;box-shadow:0 3px 0 #3b1e10;background:#fff7ea;color:#3b1e10}
 .bribe button.ok{background:linear-gradient(180deg,#ffe98f,#ffd257)}
 .bribe button:active{transform:translateY(2px);box-shadow:0 1px 0 #3b1e10}
+.clue{display:flex;gap:8px;align-items:center;padding:4px 0;font-size:14px}
+.clue .ci{font-size:20px;line-height:1}
+.clue .ct{flex:1}
+.clue .cw{font-size:13px;background:#ffe6bf;border:1.5px solid #3b1e10;border-radius:999px;padding:0 7px;font-weight:700}
 .res{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1.5px dashed #e3c7a0;font-size:14px}
 .res:last-child{border-bottom:0}
 .res .nm{font-weight:800;white-space:nowrap}
@@ -567,6 +571,25 @@ const EVENTS = [
   {icon:'🗣️', name:'流言四起', desc:'今天报错，所有人的怀疑额外 +1。', extraSusp:true}
 ];
 
+const CLUES = {
+  0: [['🌅','晚霞红透了半边天'],['💧','草叶上挂满了露水'],['🕊️','海鸟飞得老高'],['🌫️','晨雾散得飞快']],
+  1: [['🐦','燕子贴着地面飞'],['🐜','蚂蚁排着队搬家'],['🪰','蜻蜓贴着水面低飞'],['🧦','晾的鱼干返潮了']],
+  2: [['💨','风车转得刹不住'],['🌊','海面翻起白浪'],['🌩️','乌云压得很低'],['🔊','远处隐约有闷雷']]
+};
+function makeOmen(p, r){
+  const dom = likelyOf(p);
+  const clues = [], used = new Set();
+  for(let i=0;i<3;i++){
+    const t = r() < 0.72 ? dom : (dom + 1 + Math.floor(r()*2)) % 3;
+    const pool = CLUES[t];
+    let k = Math.floor(r()*pool.length);
+    for(let tries=0; tries<4 && used.has(t+'-'+k); tries++) k = (k+1) % pool.length;
+    used.add(t+'-'+k);
+    clues.push({w: t, icon: pool[k][0], text: pool[k][1]});
+  }
+  return {dom, clues};
+}
+
 /* ---- 种子随机 ---- */
 function hashSeed(str){ let h = 1779033703 ^ str.length; for(let i=0;i<str.length;i++){ h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } return h >>> 0; }
 function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -589,7 +612,7 @@ function makeEvents(r){
   return pool.slice(0,7);
 }
 
-const state = { phase:'title', seed:'', d:0, trust:[60,60,60], susp:[0,0,0], hp:[0,0,0], money:0, machine:2, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0, probs:[], events:[] };
+const state = { phase:'title', seed:'', d:0, trust:[60,60,60], susp:[0,0,0], hp:[0,0,0], money:0, machine:2, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0, probs:[], events:[], trueProbs:[], shownProbs:[], unstable:[], omens:[] };
 const ui = document.getElementById('ui');
 const dayBadge = document.getElementById('dayBadge');
 const dotsEl = document.getElementById('dots');
@@ -633,7 +656,7 @@ function titleScreen(){
   dayBadge.textContent = '第 1 / 7 天';
   renderDots(); instEl.innerHTML = ''; wtag.classList.remove('show');
   ui.innerHTML =
-    '<div class="card title-card"><h2>谎话天气台</h2><p>你是小镇唯一的天气预报员。</p><p>每天两位村民来求你，可你只能报一种天气。</p><p style="font-size:12px">同一个种子 = 同一局天气和事件</p></div>' +
+    '<div class="card title-card"><h2>谎话天气台</h2><p>你是小镇唯一的天气预报员。</p><p>每天两位村民来求你，可你只能报一种天气。</p><p>看天象、辨仪器——线索里才有真相。</p><p style="font-size:12px">同一个种子 = 同一局天气和事件</p></div>' +
     '<button class="next" data-act="start" data-v="daily">今日挑战 · 种子 ' + todaySeed() + '</button>' +
     '<button class="next" data-act="start" data-v="free" style="background:linear-gradient(180deg,#fff7ea,#ffe6bf);color:#3b1e10">自由练习 · 随机种子</button>';
 }
@@ -643,6 +666,7 @@ function renderDay(){
   renderDots();
   wtag.classList.remove('show');
   instEl.innerHTML = p.map((v,i) => '<div class="chip">' + IC[i] + '<b>' + v + '%</b></div>').join('');
+  setWeather(state.omens[state.d].dom);
   const pending = D.bribe && !state.bribeDay[state.d === 6 ? 1 : 0];
   const reqHtml = D.reqs.map(r =>
     '<div class="req"><div class="em">' + EM[r.who] + '</div><div style="flex:1"><div class="who">' + NAMES[r.who] + '<span class="ask">求你报 ' + IC[r.ask] + WN[r.ask] + '</span></div><div class="say">“' + (state.trust[r.who] < 35 || state.susp[r.who] >= 2 ? '……算了，反正你也不听我的。' : r.line) + '”</div></div></div>'
@@ -651,6 +675,8 @@ function renderDay(){
   ui.innerHTML =
     '<div class="card intro"><span style="opacity:.55;font-size:11px">种子 ' + state.seed + '</span><br>' + D.intro + '</div>' +
     '<div class="card"><div class="label">今日事件</div>' + ev.icon + ' <b>' + ev.name + '</b> · ' + ev.desc + '</div>' +
+    '<div class="card"><div class="label">天象观测 · 今早看到的</div>' + state.omens[state.d].clues.map(c => '<div class="clue"><span class="ci">' + c.icon + '</span><span class="ct">' + c.text + '</span><span class="cw">' + IC[c.w] + '</span></div>').join('') + '</div>' +
+    '<div class="card" style="padding:8px 13px"><div class="label" style="margin:0">📟 仪器读数：' + (state.unstable[state.d] ? '指针抖了一下，读数可能有偏差' : '读数稳定') + '</div></div>' +
     (pending ? '<div class="card"><div class="label">老钱的交易</div><div>收下铜板，还是拒绝？</div><div class="bribe"><button class="ok" data-act="bribe" data-v="1">收下 +' + D.bribe + '</button><button data-act="bribe" data-v="0">婉拒</button></div></div>' : '') +
     '<div class="card"><div class="label">今天的来访</div>' + reqHtml + '</div>' +
     trustCard() + moneyCard() +
@@ -677,10 +703,10 @@ function bribe(accept){
   renderDay();
 }
 function confirm(bold){
-  const D = DAYS[state.d], p = state.probs[state.d], f = state.pick, ev = state.events[state.d] || {};
+  const D = DAYS[state.d], p = state.probs[state.d], pTrue = state.trueProbs[state.d], f = state.pick, ev = state.events[state.d] || {};
   const likely = likelyOf(p);
   const forced = state.machineOn && state.machine > 0 && !ev.noMachine;
-  const a = forced ? f : draw(p);
+  const a = forced ? f : draw(pTrue);
   if(forced) state.machine--;
   setWeather(a);
   const ok = a === f;
@@ -723,7 +749,7 @@ function confirm(bold){
   wtag.textContent = (forced ? '🔧 造云机生效 · ' : '') + '实际 ' + IC[a] + WN[a] + ' · 你报的是 ' + IC[f] + WN[f];
   wtag.classList.add('show');
   ui.innerHTML =
-    '<div class="card">' + rows.join('') + '</div>' + trustCard() + moneyCard() +
+    '<div class="card"><div class="label">' + (state.unstable[state.d-1] ? '📟 今天的仪器读数偏了' : '📟 今天的仪器读数正常') + '</div>' + rows.join('') + '</div>' + trustCard() + moneyCard() +
     '<button class="next" data-act="' + (state.d < 7 ? 'day' : 'end') + '">' + (state.d < 7 ? '下一天' : '看结局') + '</button>';
 }
 function end(){
@@ -754,6 +780,27 @@ function start(mode){
   state.d = 0; state.trust = [60,60,60]; state.susp = [0,0,0]; state.hp = [0,0,0]; state.money = 0; state.machine = 2; state.bribeDay = [false,false]; state.hits = 0;
   state.probs = makeProbs(rng);
   state.events = makeEvents(rng);
+  state.trueProbs = makeProbs(rng);
+  state.shownProbs = []; state.unstable = []; state.omens = [];
+  const badIdx = new Set();
+  const badCount = 2 + Math.floor(rng() * 2);
+  while(badIdx.size < badCount) badIdx.add(Math.floor(rng() * 7));
+  for(let i=0;i<7;i++){
+    const tp = state.trueProbs[i];
+    const bad = badIdx.has(i);
+    state.unstable.push(bad);
+    if(bad){
+      const dom = likelyOf(tp);
+      const other = (dom + 1 + Math.floor(rng()*2)) % 3;
+      const q = tp.slice();
+      const sh = 18 + Math.floor(rng()*10);
+      q[dom] = Math.max(8, q[dom] - sh);
+      q[other] += sh;
+      state.shownProbs.push(q);
+    } else state.shownProbs.push(tp.slice());
+    state.omens.push(makeOmen(tp, rng));
+  }
+  state.probs = state.shownProbs;
   setWeather(0);
   day();
 }
