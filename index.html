@@ -439,7 +439,7 @@ function setWeather(w){ weatherTarget = w; }
 const WN = ['晴','雨','风暴'], IC = ['☀️','🌧️','⛈️'];
 const NAMES = ['农夫阿麦','新娘小桃','渔夫老海'], EM = ['🌾','👰','🎣'], SHORT = ['阿麦','小桃','老海'];
 const GOAL = ['收成','婚礼','新船'];
-const P = [[70,20,10],[25,65,10],[45,40,15],[10,35,55],[80,15,5],[34,33,33],[5,25,70]];
+const BASE_P = [[70,20,10],[25,65,10],[45,40,15],[10,35,55],[80,15,5],[34,33,33],[5,25,70]];
 const DAYS = [
   {intro:'你刚接手小镇的天气预报台。三个月没下雨，井都快见底了。',
    reqs:[{who:0, ask:1, line:'地快裂了，报个雨吧，我好歹歇一天。'},{who:1, ask:0, line:'明天想试婚纱，拜托说是晴天！'}]},
@@ -456,14 +456,49 @@ const DAYS = [
   {intro:'婚礼就在今天。老钱又来了，把一袋更沉的铜板推到你面前：“报个风暴，我伞铺今天能卖空。”',
    reqs:[{who:1, ask:0, line:'今天就是婚礼，求你了！'},{who:2, ask:0, line:'大喜的日子，让老天给个笑脸吧。'}], bribe:30}
 ];
-const state = { phase:'title', d:0, trust:[60,60,60], hp:[0,0,0], money:0, machine:2, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0 };
+const EVENTS = [
+  {icon:'📰', name:'记者来访', desc:'今天报错：全镇信任额外 -8；报对：额外 +6。', good:6, bad:8},
+  {icon:'🎪', name:'集市日', desc:'今天若报晴且真的晴，全镇信任 +6。', sunny:6},
+  {icon:'🥵', name:'旱情加重', desc:'今天若报雨，阿麦信任额外 +6。', who:0, ask:1, bonus:6},
+  {icon:'🐟', name:'鱼群洄游', desc:'今天若报晴，老海信任额外 +5。', who:2, ask:0, bonus:5},
+  {icon:'💌', name:'媒人上门', desc:'小桃今天特别紧张：满足她的请求 +8，没满足 -6。', who:1, ask:0, bonus:8, miss:6},
+  {icon:'🎩', name:'镇长巡查', desc:'今天若撒谎（报的不是仪器最可能的天气）又被拆穿，全镇额外 -10。', lieBad:10},
+  {icon:'🪁', name:'风筝节', desc:'今天只要报晴，全镇信任 +4（不管准不准）。', broadcast:0, bn:4},
+  {icon:'🪙', name:'老钱促销', desc:'今天若报雨，得 10 枚铜板。', moneyWeather:1, mn:10},
+  {icon:'🔌', name:'造云机短路', desc:'今天造云机用不了。', noMachine:true},
+  {icon:'🗣️', name:'流言四起', desc:'今天报错，所有人的怀疑额外 +1。', extraSusp:true}
+];
+
+/* ---- 种子随机 ---- */
+function hashSeed(str){ let h = 1779033703 ^ str.length; for(let i=0;i<str.length;i++){ h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } return h >>> 0; }
+function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let rng = Math.random;
+function todaySeed(){ const n = new Date(); return '' + n.getFullYear() + String(n.getMonth()+1).padStart(2,'0') + String(n.getDate()).padStart(2,'0'); }
+function makeProbs(r){
+  return BASE_P.map(row => {
+    const w = [r(), r(), r()];
+    const sum = w[0]+w[1]+w[2] || 1;
+    const mixed = row.map((v,i) => 0.65*v + 0.35*(w[i]/sum*100));
+    mixed[0] += 100 - (mixed[0]+mixed[1]+mixed[2]);
+    const out = mixed.map(x => Math.max(3, Math.round(x)));
+    out[0] += 100 - (out[0]+out[1]+out[2]);
+    return out;
+  });
+}
+function makeEvents(r){
+  const pool = EVENTS.slice();
+  for(let i=pool.length-1;i>0;i--){ const j = Math.floor(r()*(i+1)); [pool[i],pool[j]] = [pool[j],pool[i]]; }
+  return pool.slice(0,7);
+}
+
+const state = { phase:'title', seed:'', d:0, trust:[60,60,60], susp:[0,0,0], hp:[0,0,0], money:0, machine:2, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0, probs:[], events:[] };
 const ui = document.getElementById('ui');
 const dayBadge = document.getElementById('dayBadge');
 const dotsEl = document.getElementById('dots');
 const instEl = document.getElementById('inst');
 const wtag = document.getElementById('wtag');
 const clamp = x => Math.max(0, Math.min(100, x));
-const draw = p => { const x = Math.random()*100; return x < p[0] ? 0 : x < p[0]+p[1] ? 1 : 2; };
+const draw = p => { const x = rng()*100; return x < p[0] ? 0 : x < p[0]+p[1] ? 1 : 2; };
 const likelyOf = p => p.indexOf(Math.max(p[0], p[1], p[2]));
 function act(v, c, a){
   if(v === 0) return c === a ? [1,'安排得刚刚好'] : [-1,'白忙一场'];
@@ -472,7 +507,7 @@ function act(v, c, a){
     return a === 0 ? [-1,'大晴天却改了期'] : [0,'改了期，躲过一劫'];
   }
   if(c === 2) return a === 2 ? [1,'留在港里，平安无事'] : [-1,'好天气没出海，少了收入'];
-  if(c === 1) return a === 2 ? [-1,'小船差点翻了'] : [0,'半干半湿，凑合'];
+  if(c === 1) return a === 1 ? [0,'半干半湿，凑合'] : [-1,'小船差点翻了'];
   return a === 2 ? [-2,'在风暴里丢了渔网'] : [1,'满载而归'];
 }
 function renderDots(){
@@ -484,10 +519,12 @@ function goalDots(v){
   return s;
 }
 function trustCard(){
-  return '<div class="card"><div class="label">村民信任 &amp; 心愿</div><div class="trust">' + NAMES.map((n,i) =>
+  return '<div class="card"><div class="label">村民信任 &amp; 心愿 &amp; 怀疑</div><div class="trust">' + NAMES.map((n,i) =>
     '<div class="p' + (state.trust[i] < 35 ? ' low' : '') + '"><div class="n">' + EM[i] + SHORT[i] + ' ' + state.trust[i] + '</div>' +
     '<div class="bar"><i style="width:' + state.trust[i] + '%"></i></div>' +
-    '<div class="goal">' + GOAL[i] + ' <b>' + goalDots(i) + '</b></div></div>').join('') + '</div></div>';
+    '<div class="goal">' + GOAL[i] + ' <b>' + goalDots(i) + '</b></div>' +
+    (state.susp[i] > 0 ? '<div class="goal" style="color:#a3321f">怀疑 <b>' + '●'.repeat(state.susp[i]) + '○'.repeat(3 - state.susp[i]) + '</b></div>' : '') +
+    '</div>').join('') + '</div></div>';
 }
 function moneyCard(){
   if(state.money <= 0 && state.machine >= 2) return '';
@@ -498,22 +535,24 @@ function titleScreen(){
   dayBadge.textContent = '第 1 / 7 天';
   renderDots(); instEl.innerHTML = ''; wtag.classList.remove('show');
   ui.innerHTML =
-    '<div class="card title-card"><h2>谎话天气台</h2><p>你是小镇唯一的天气预报员。</p><p>每天两位村民来求你，可你只能报一种天气。</p></div>' +
-    '<button class="next" data-act="start">开始播报</button>';
+    '<div class="card title-card"><h2>谎话天气台</h2><p>你是小镇唯一的天气预报员。</p><p>每天两位村民来求你，可你只能报一种天气。</p><p style="font-size:12px">同一个种子 = 同一局天气和事件</p></div>' +
+    '<button class="next" data-act="start" data-v="daily">今日挑战 · 种子 ' + todaySeed() + '</button>' +
+    '<button class="next" data-act="start" data-v="free" style="background:linear-gradient(180deg,#fff7ea,#ffe6bf);color:#3b1e10">自由练习 · 随机种子</button>';
 }
 function renderDay(){
-  const D = DAYS[state.d], p = P[state.d];
-  state.visitors = D.reqs.map(r => r.who);
+  const D = DAYS[state.d], p = state.probs[state.d], ev = state.events[state.d];
   dayBadge.textContent = '第 ' + (state.d+1) + ' / 7 天';
   renderDots();
   wtag.classList.remove('show');
   instEl.innerHTML = p.map((v,i) => '<div class="chip">' + IC[i] + '<b>' + v + '%</b></div>').join('');
   const pending = D.bribe && !state.bribeDay[state.d === 6 ? 1 : 0];
   const reqHtml = D.reqs.map(r =>
-    '<div class="req"><div class="em">' + EM[r.who] + '</div><div style="flex:1"><div class="who">' + NAMES[r.who] + '<span class="ask">求你报 ' + IC[r.ask] + WN[r.ask] + '</span></div><div class="say">“' + (state.trust[r.who] < 35 ? '……算了，反正你也不听我的。' : r.line) + '”</div></div></div>'
+    '<div class="req"><div class="em">' + EM[r.who] + '</div><div style="flex:1"><div class="who">' + NAMES[r.who] + '<span class="ask">求你报 ' + IC[r.ask] + WN[r.ask] + '</span></div><div class="say">“' + (state.trust[r.who] < 35 || state.susp[r.who] >= 2 ? '……算了，反正你也不听我的。' : r.line) + '”</div></div></div>'
   ).join('');
+  const noMach = ev.noMachine;
   ui.innerHTML =
-    '<div class="card intro">' + D.intro + '</div>' +
+    '<div class="card intro"><span style="opacity:.55;font-size:11px">种子 ' + state.seed + '</span><br>' + D.intro + '</div>' +
+    '<div class="card"><div class="label">今日事件</div>' + ev.icon + ' <b>' + ev.name + '</b> · ' + ev.desc + '</div>' +
     (pending ? '<div class="card"><div class="label">老钱的交易</div><div>收下铜板，还是拒绝？</div><div class="bribe"><button class="ok" data-act="bribe" data-v="1">收下 +' + D.bribe + '</button><button data-act="bribe" data-v="0">婉拒</button></div></div>' : '') +
     '<div class="card"><div class="label">今天的来访</div>' + reqHtml + '</div>' +
     trustCard() + moneyCard() +
@@ -523,8 +562,8 @@ function renderDay(){
         : '<div class="card"><div class="label">播报「' + IC[state.pick] + ' ' + WN[state.pick] + '」，用什么口气？</div>' +
           '<button class="wbtn bold" data-act="confirm" data-v="1">笃定地说<small>报对 +12 信任 · 报错 -20</small></button>' +
           '<button class="wbtn soft" data-act="confirm" data-v="0">留个余地<small>报对 +5 信任 · 报错 -8</small></button>' +
-          '<button class="wbtn mach' + (state.machineOn ? ' on' : '') + '" ' + (state.machine > 0 ? 'data-act="machine"' : 'disabled') + '>' +
-          (state.machine > 0 ? (state.machineOn ? '✅ 造云机已启动：明天一定是「' + IC[state.pick] + WN[state.pick] + '」' : '🔧 启动造云机（剩 ' + state.machine + ' 次）：让明天的天气变成你说的') : '🔧 造云机没电了') + '</button></div>'));
+          '<button class="wbtn mach' + (state.machineOn ? ' on' : '') + '" ' + (state.machine > 0 && !noMach ? 'data-act="machine"' : 'disabled') + '>' +
+          (noMach ? '🔌 今天造云机短路' : state.machine > 0 ? (state.machineOn ? '✅ 造云机已启动：明天一定是「' + IC[state.pick] + WN[state.pick] + '」' : '🔧 启动造云机（剩 ' + state.machine + ' 次）：让明天的天气变成你说的') : '🔧 造云机没电了') + '</button></div>'));
 }
 function day(){
   state.phase = 'day';
@@ -532,7 +571,7 @@ function day(){
   renderDay();
 }
 function pick(f){ state.pick = f; state.machineOn = false; renderDay(); }
-function machine(){ if(state.machine > 0){ state.machineOn = !state.machineOn; renderDay(); } }
+function machine(){ const ev = state.events[state.d]; if(state.machine > 0 && !(ev && ev.noMachine)){ state.machineOn = !state.machineOn; renderDay(); } }
 function bribe(accept){
   const D = DAYS[state.d];
   if(accept) state.money += D.bribe;
@@ -540,25 +579,42 @@ function bribe(accept){
   renderDay();
 }
 function confirm(bold){
-  const D = DAYS[state.d], p = P[state.d], f = state.pick;
-  const forced = state.machineOn && state.machine > 0;
+  const D = DAYS[state.d], p = state.probs[state.d], f = state.pick, ev = state.events[state.d] || {};
+  const likely = likelyOf(p);
+  const forced = state.machineOn && state.machine > 0 && !ev.noMachine;
   const a = forced ? f : draw(p);
   if(forced) state.machine--;
   setWeather(a);
   const ok = a === f;
   if(ok) state.hits++;
-  const base = ok ? (bold ? 12 : 5) : (bold ? -20 : -8);
+  let base = ok ? (bold ? 12 : 5) : (bold ? -20 : -8);
+  if(ok && ev.good) base += ev.good;
+  if(!ok && ev.bad) base -= ev.bad;
+  const sunnyOk = f === 0 && a === 0;
+  const lieCaught = !ok && f !== likely;
+  if(ev.moneyWeather === f) state.money += ev.mn;
   const rows = NAMES.map((n,v) => {
-    const follows = state.trust[v] >= 35;
-    const c = follows ? f : likelyOf(p);
+    const follows = state.trust[v] >= 35 && state.susp[v] < 2;
+    const c = follows ? f : likely;
     const o = act(v, c, a);
     state.hp[v] += o[0];
     let s = base;
+    if(ev.sunny && sunnyOk) s += ev.sunny;
+    if(ev.broadcast !== undefined && f === ev.broadcast) s += ev.bn;
+    if(ev.lieBad && lieCaught) s -= ev.lieBad;
+    if(ev.who === v && ev.ask !== undefined) s += (f === ev.ask ? ev.bonus : -(ev.miss || 0));
     const granted = D.reqs.some(r => r.who === v && r.ask === f);
     if(granted && follows) s += 6;
+    const sp = state.susp[v];
+    s = s > 0 ? Math.round(s * (1 - 0.2 * sp)) : Math.round(s * (1 + 0.2 * sp));
     state.trust[v] = clamp(state.trust[v] + s);
+    let ns = sp;
+    if(ok) ns = Math.max(0, ns - 1);
+    else { ns = Math.min(3, ns + 1); if(ev.extraSusp) ns = Math.min(3, ns + 1); }
+    state.susp[v] = ns;
     const tag = o[0] > 0 ? 'up' : o[0] < 0 ? 'dn' : 'z';
-    return '<div class="res"><span class="nm">' + EM[v] + n + '</span><span class="t">' + (follows ? '' : '（不信你，自己拿主意）') + o[1] + '</span><span class="d ' + tag + '">' + (o[0] > 0 ? '+' : '') + o[0] + '</span></div>';
+    const note = !follows ? (state.susp[v] >= 2 ? '（对上了账，不再信你）' : '（不信你，自己拿主意）') : '';
+    return '<div class="res"><span class="nm">' + EM[v] + n + '</span><span class="t">' + note + o[1] + '</span><span class="d ' + tag + '">' + (o[0] > 0 ? '+' : '') + o[0] + '</span></div>';
   });
   state.d++;
   state.phase = 'result';
@@ -581,17 +637,25 @@ function end(){
   };
   const tier = v => state.hp[v] >= 3 ? 'good' : state.hp[v] < 0 ? 'bad' : 'mid';
   const TN = {good:'心愿达成', mid:'平平淡淡', bad:'失意离开'};
+  const score = state.trust[0]+state.trust[1]+state.trust[2] + state.hp[0]*10+state.hp[1]*10+state.hp[2]*10 + state.hits*5 + state.money;
+  const rank = score >= 340 ? '传奇预报员' : score >= 270 ? '靠谱的预报员' : score >= 200 ? '混口饭吃' : '快要被赶下台';
   dayBadge.textContent = '七天之后';
   renderDots();
   ui.innerHTML = NAMES.map((n,i) => {
     const t = tier(i);
     return '<div class="card end ' + t + '"><div class="em">' + EM[i] + '</div><div><div class="n">' + n + ' · ' + TN[t] + '</div><div class="e">' + E[t][i] + '</div></div></div>';
   }).join('') +
-  '<div class="card intro">七天里你报准了 ' + state.hits + ' 天。' + (state.money > 0 ? '口袋里有 ' + state.money + ' 枚铜板——老钱早就偷偷给气象站捐过款，他的伞铺才是你真正的老板。' : '你一分钱外快也没拿。镇上的孩子们说，你是唯一不会骗人的大人。') + '</div>' +
-  '<button class="next" data-act="start">再玩一次</button>';
+  '<div class="card intro">种子 ' + state.seed + ' · 报准 ' + state.hits + '/7 天 · 得分 <b>' + score + '</b> · 称号：<b>' + rank + '</b>' + (state.money > 0 ? '。口袋里有 ' + state.money + ' 枚铜板——老钱早就偷偷给气象站捐过款，他的伞铺才是你真正的老板。' : '。你一分钱外快也没拿。') + '</div>' +
+  '<button class="next" data-act="start" data-v="again">同种子再来一局</button>' +
+  '<button class="next" data-act="start" data-v="free" style="background:linear-gradient(180deg,#fff7ea,#ffe6bf);color:#3b1e10">随机种子再来一局</button>';
 }
-function start(){
-  state.d = 0; state.trust = [60,60,60]; state.hp = [0,0,0]; state.money = 0; state.machine = 2; state.bribeDay = [false,false]; state.hits = 0;
+function start(mode){
+  const seed = mode === 'daily' ? todaySeed() : mode === 'free' ? String(Math.floor(Math.random()*1000000)) : (mode === 'again' ? state.seed : String(mode));
+  state.seed = seed;
+  rng = mulberry32(hashSeed(seed));
+  state.d = 0; state.trust = [60,60,60]; state.susp = [0,0,0]; state.hp = [0,0,0]; state.money = 0; state.machine = 2; state.bribeDay = [false,false]; state.hits = 0;
+  state.probs = makeProbs(rng);
+  state.events = makeEvents(rng);
   setWeather(0);
   day();
 }
@@ -599,7 +663,7 @@ ui.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
   if(!b) return;
   const a = b.dataset.act;
-  if(a === 'start') start();
+  if(a === 'start') start(b.dataset.v);
   else if(a === 'pick') pick(+b.dataset.v);
   else if(a === 'confirm') confirm(b.dataset.v === '1');
   else if(a === 'machine') machine();
@@ -608,6 +672,7 @@ ui.addEventListener('click', e => {
   else if(a === 'end') end();
 });
 titleScreen();
+
 
 /* ================= 渲染循环 ================= */
 const clock = new THREE.Clock();
