@@ -885,12 +885,14 @@ function renderDay(){
   setIslandProgress(state.hp);
   const pending = D.bribe && !state.bribeDay[state.d === 6 ? 1 : 0];
   const noMach = ev.noMachine;
-  const confHtml = state.conf ? '<div class="card"><div class="label">🗣️ 上门对质</div><div>' + EM[state.conf.who] + ' <b>' + NAMES[state.conf.who] + '</b>：“' + state.conf.line + '”</div><div class="bribe"><button class="ok" data-act="conf" data-v="1">认错</button><button data-act="conf" data-v="0">甩锅给仪器</button></div></div>' : '';
+  const confHtml = state.conf ? '<div class="card"><div class="label">🗣️ 上门对质</div><div>' + EM[state.conf.who] + ' <b>' + NAMES[state.conf.who] + '</b>：“' + state.conf.line + '”</div><div class="bribe" style="flex-wrap:wrap"><button class="ok" data-act="conf" data-v="1">认错</button><button data-act="conf" data-v="0">甩锅给仪器</button>' + (state.money >= 10 ? '<button class="ok" data-act="conf" data-v="2">塞钱了事 −10 铜板</button>' : '') + '</div></div>' : '';
+  const shopHtml = state.money >= 10 ? '<div class="card"><div class="label">🪙 铜板 ' + state.money + ' · 花点钱</div><div class="bribe" style="flex-wrap:wrap"><button class="ok" data-act="spend" data-v="drinks">请全镇喝酒 −10（全镇信任 +5）</button>' + (state.money >= 15 ? '<button class="ok" data-act="spend" data-v="media">打点记者 −15（全镇怀疑 −1）</button>' : '') + '</div></div>' : '';
   const confMsgHtml = state.confMsg ? '<div class="card"><div class="label">🗣️ 对质之后</div>' + state.confMsg + '</div>' : '';
   ui.innerHTML =
     confMsgHtml +
     (pending ? '<div class="card"><div class="label">老钱的交易</div><div>收下铜板，还是拒绝？</div><div class="bribe"><button class="ok" data-act="bribe" data-v="1">收下 +' + D.bribe + '</button><button data-act="bribe" data-v="0">婉拒</button></div></div>' : '') +
     confHtml +
+    shopHtml +
     trustCard() + moneyCard() +
     (pending || state.conf ? '' :
       (state.pick === null
@@ -917,10 +919,14 @@ function bribe(accept){
   state.bribeDay[state.d === 6 ? 1 : 0] = true;
   renderDay();
 }
-function confResolve(admit){
+function confResolve(v){
   const c = state.conf; if(!c) return;
   const who = c.who;
-  if(admit){
+  if(v === '2'){
+    if(state.money < 10) return;
+    state.money -= 10;
+    state.confMsg = '你塞了一袋铜板，' + SHORT[who] + '掂了掂，没再追究。';
+  } else if(v === '1'){
     state.trust[who] = clamp(state.trust[who] + 6);
     state.susp[who] = Math.max(0, state.susp[who] - 1);
     state.confMsg = '你低头认了错，' + SHORT[who] + '哼了一声，脸色缓了些。';
@@ -938,6 +944,16 @@ function confResolve(admit){
   state.conf = null;
   renderDay();
 }
+function spend(kind){
+  if(kind === 'drinks' && state.money >= 10){
+    state.money -= 10;
+    state.trust = state.trust.map(x => clamp(x + 5));
+  } else if(kind === 'media' && state.money >= 15){
+    state.money -= 15;
+    state.susp = state.susp.map(x => Math.max(0, x - 1));
+  } else return;
+  renderDay();
+}
 function confirm(bold){
   const D = DAYS[state.d], p = state.probs[state.d], pTrue = state.trueProbs[state.d], f = state.pick, ev = state.events[state.d] || {};
   const likely = likelyOf(p);
@@ -950,6 +966,12 @@ function confirm(bold){
   let base = ok ? (bold ? 12 : 5) : (bold ? -20 : -8);
   if(ok && ev.good) base += ev.good;
   if(!ok && ev.bad) base -= ev.bad;
+  let coin = 0;
+  if(f === 1) coin += 4;
+  if(f === 2) coin += 8;
+  state.money += coin;
+  const lieWin = ok && f !== likely;
+  if(lieWin) base += 4;
   const sunnyOk = f === 0 && a === 0;
   const lieCaught = !ok && f !== likely;
   if(ev.moneyWeather === f) state.money += ev.mn;
@@ -966,9 +988,10 @@ function confirm(bold){
     if(ev.lieBad && lieCaught) s -= ev.lieBad;
     if(ev.who === v && ev.ask !== undefined) s += (f === ev.ask ? ev.bonus : -(ev.miss || 0));
     const granted = D.reqs.some(r => r.who === v && r.ask === f);
-    if(granted && follows) s += 6;
+    if(granted && follows) s += 8;
     const sp = state.susp[v];
     s = s > 0 ? Math.round(s * (1 - 0.2 * sp)) : Math.round(s * (1 + 0.2 * sp));
+    if(granted && follows && !ok && s < 0) s = Math.round(s * 0.5);
     state.trust[v] = clamp(state.trust[v] + s);
     let ns = sp;
     if(ok) ns = Math.max(0, ns - 1);
@@ -991,7 +1014,7 @@ function confirm(bold){
   wtag.textContent = (forced ? '🔧 造云机生效 · ' : '') + '实际 ' + IC[a] + WN[a] + ' · 你报的是 ' + IC[f] + WN[f];
   wtag.classList.add('show');
   ui.innerHTML =
-    '<div class="card"><div class="label">' + (state.unstable[state.d-1] ? '📟 今天的仪器读数偏了' : '📟 今天的仪器读数正常') + '</div>' + rows.join('') + '</div>' + trustCard() + moneyCard() +
+    '<div class="card"><div class="label">' + (state.unstable[state.d-1] ? '📟 今天的仪器读数偏了' : '📟 今天的仪器读数正常') + (coin > 0 ? ' · 🪙 老钱红包 +' + coin : '') + (lieWin ? ' · 神预言：信任额外 +4' : '') + '</div>' + rows.join('') + '</div>' + trustCard() + moneyCard() +
     '<button class="next" data-act="' + (state.d < 7 ? 'day' : 'end') + '">' + (state.d < 7 ? '下一天' : '看结局') + '</button>';
 }
 function end(){
@@ -1058,7 +1081,8 @@ ui.addEventListener('click', e => {
   else if(a === 'confirm') confirm(b.dataset.v === '1');
   else if(a === 'machine') machine();
   else if(a === 'bribe') bribe(b.dataset.v === '1');
-  else if(a === 'conf') confResolve(b.dataset.v === '1');
+  else if(a === 'conf') confResolve(b.dataset.v);
+  else if(a === 'spend') spend(b.dataset.v);
   else if(a === 'day') day();
   else if(a === 'end') end();
 });
