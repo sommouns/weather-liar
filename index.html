@@ -743,7 +743,7 @@ function makeOmen(p, r){
   const dom = likelyOf(p);
   const clues = [], used = new Set();
   for(let i=0;i<3;i++){
-    const t = r() < 0.72 ? dom : (dom + 1 + Math.floor(r()*2)) % 3;
+    const t = r() < 0.62 ? dom : (dom + 1 + Math.floor(r()*2)) % 3;
     const pool = CLUES[t];
     let k = Math.floor(r()*pool.length);
     for(let tries=0; tries<4 && used.has(t+'-'+k); tries++) k = (k+1) % pool.length;
@@ -819,7 +819,7 @@ function makeEvents(r){
   return pool.slice(0,7);
 }
 
-const state = { phase:'title', seed:'', d:0, trust:[60,60,60], susp:[0,0,0], hp:[0,0,0], money:0, machine:2, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0, probs:[], events:[], trueProbs:[], shownProbs:[], unstable:[], omens:[], dayRules:[], found:[], dayClues:[], conf:null, confMsg:null, lastHurt:-1, history:[] };
+const state = { phase:'title', seed:'', d:0, trust:[55,55,55], susp:[0,0,0], hp:[0,0,0], money:0, machine:1, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0, probs:[], events:[], trueProbs:[], shownProbs:[], unstable:[], omens:[], dayRules:[], found:[], dayClues:[], conf:null, confMsg:null, lastHurt:-1, history:[], lies:0, bribes:0 };
 const ui = document.getElementById('ui');
 const dayBadge = document.getElementById('dayBadge');
 const dotsEl = document.getElementById('dots');
@@ -848,7 +848,7 @@ function goalDots(v){
 }
 function trustCard(){
   return '<div class="card"><div class="label">村民信任 &amp; 心愿 &amp; 怀疑</div><div class="trust">' + NAMES.map((n,i) =>
-    '<div class="p' + (state.trust[i] < 35 ? ' low' : '') + '"><div class="n">' + EM[i] + SHORT[i] + ' ' + state.trust[i] + '</div>' +
+    '<div class="p' + (state.trust[i] < 40 ? ' low' : '') + '"><div class="n">' + EM[i] + SHORT[i] + ' ' + state.trust[i] + '</div>' +
     '<div class="bar"><i style="width:' + state.trust[i] + '%"></i></div>' +
     '<div class="goal">' + GOAL[i] + ' <b>' + goalDots(i) + '</b></div>' +
     (state.susp[i] > 0 ? '<div class="goal" style="color:#a3321f">怀疑 <b>' + '●'.repeat(state.susp[i]) + '○'.repeat(3 - state.susp[i]) + '</b></div>' : '') +
@@ -894,7 +894,7 @@ function showStageDay(){
   bubbles = D.reqs.map((r, idx) => {
     const el = document.createElement('div');
     el.className = 'bub';
-    let line = (state.trust[r.who] < 35 || state.susp[r.who] >= 2) ? '……算了，反正你也不听我的。' : r.line;
+    let line = (state.trust[r.who] < 40 || state.susp[r.who] >= 2) ? '……算了，反正你也不听我的。' : r.line;
     if(state.conf && state.conf.who === r.who) line = state.conf.line;
     el.innerHTML = '<div class="bn"><span>' + EM[r.who] + SHORT[r.who] + '</span><span class="bask">' + IC[r.ask] + WN[r.ask] + '</span></div>';
     sp.appendChild(el);
@@ -989,8 +989,8 @@ function renderDay(){
       (state.pick === null
         ? '<div class="q">你要播报什么？</div>' + WN.map((w,i) => '<button class="wbtn ' + ['sun','rain','storm'][i] + '" data-act="pick" data-v="' + i + '">' + IC[i] + ' ' + w + '</button>').join('')
         : '<div class="card"><div class="label">播报「' + IC[state.pick] + ' ' + WN[state.pick] + '」，用什么口气？</div>' +
-          '<button class="wbtn bold" data-act="confirm" data-v="1">笃定地说<small>报对 +12 信任 · 报错 -20</small></button>' +
-          '<button class="wbtn soft" data-act="confirm" data-v="0">留个余地<small>报对 +5 信任 · 报错 -8</small></button>' +
+          '<button class="wbtn bold" data-act="confirm" data-v="1">笃定地说<small>报对 +10 信任 · 报错 -22</small></button>' +
+          '<button class="wbtn soft" data-act="confirm" data-v="0">留个余地<small>报对 +4 信任 · 报错 -10</small></button>' +
           '<button class="wbtn mach' + (state.machineOn ? ' on' : '') + '" ' + (state.machine > 0 && !noMach ? 'data-act="machine"' : 'disabled') + '>' +
           (noMach ? '🔌 今天造云机短路' : state.machine > 0 ? (state.machineOn ? '✅ 造云机已启动：明天一定是「' + IC[state.pick] + WN[state.pick] + '」' : '🔧 启动造云机（剩 ' + state.machine + ' 次）：让明天的天气变成你说的') : '🔧 造云机没电了') + '</button></div>'));
 }
@@ -1011,7 +1011,7 @@ function pick(f){ state.pick = f; state.machineOn = false; renderDay(); }
 function machine(){ const ev = state.events[state.d]; if(state.machine > 0 && !(ev && ev.noMachine)){ state.machineOn = !state.machineOn; renderDay(); } }
 function bribe(accept){
   const D = DAYS[state.d];
-  if(accept) state.money += D.bribe;
+  if(accept){ state.money += D.bribe; state.bribes++; }
   state.bribeDay[state.d === 6 ? 1 : 0] = true;
   renderDay();
 }
@@ -1059,7 +1059,8 @@ function confirm(bold){
   setWeather(a);
   const ok = a === f;
   if(ok) state.hits++;
-  let base = ok ? (bold ? 12 : 5) : (bold ? -20 : -8);
+  if(f !== likely) state.lies++;
+  let base = ok ? (bold ? 10 : 4) : (bold ? -22 : -10);
   if(ok && ev.good) base += ev.good;
   if(!ok && ev.bad) base -= ev.bad;
   let coin = 0;
@@ -1090,7 +1091,7 @@ function confirm(bold){
   state.money += rMoney;
   let worstO = 0, worstV = -1;
   const rows = NAMES.map((n,v) => {
-    const follows = state.trust[v] >= 35 && state.susp[v] < 2;
+    const follows = state.trust[v] >= 40 && state.susp[v] < 2;
     const c = follows ? f : likely;
     const o = act(v, c, a);
     if(o[0] < worstO){ worstO = o[0]; worstV = v; }
@@ -1143,6 +1144,15 @@ function end(){
   const TN = {good:'心愿达成', mid:'平平淡淡', bad:'失意离开'};
   const score = state.trust[0]+state.trust[1]+state.trust[2] + state.hp[0]*10+state.hp[1]*10+state.hp[2]*10 + state.hits*5 + state.money;
   const rank = score >= 340 ? '传奇预报员' : score >= 270 ? '靠谱的预报员' : score >= 200 ? '混口饭吃' : '快要被赶下台';
+  const hidden = [];
+  const allGood = state.hp[0] >= 3 && state.hp[1] >= 3 && state.hp[2] >= 3;
+  const allBad = state.hp[0] < 0 && state.hp[1] < 0 && state.hp[2] < 0;
+  if(state.hits === 7) hidden.push('🔮 隐藏结局「先知」：七天全报准，镇上的人说你能看见明天。');
+  if(state.lies === 0) hidden.push('🕊️ 隐藏结局「从不说谎」：七天没撒过一句谎——预报员的良心。');
+  if(state.lies === 7) hidden.push('🎭 隐藏结局「大话王」：七天没说过一句实话，你的嘴就是天气。');
+  if(state.bribes === 2) hidden.push('🪙 隐藏结局「老钱的金牌合伙人」：老钱的两次铜板，你都收了。');
+  if(allGood) hidden.push('🎉 隐藏结局「三喜临门」：三个人的心愿全都达成了。');
+  if(allBad) hidden.push('💀 隐藏结局「全军覆没」：三个人的心愿全都落空了。');
   dayBadge.textContent = '七天之后';
   renderDots();
   ui.innerHTML = NAMES.map((n,i) => {
@@ -1150,6 +1160,7 @@ function end(){
     return '<div class="card end ' + t + '"><div class="em">' + EM[i] + '</div><div><div class="n">' + n + ' · ' + TN[t] + '</div><div class="e">' + E[t][i] + '</div></div></div>';
   }).join('') +
   '<div class="card intro">种子 ' + state.seed + ' · 报准 ' + state.hits + '/7 天 · 得分 <b>' + score + '</b> · 称号：<b>' + rank + '</b>' + (state.money > 0 ? '。口袋里有 ' + state.money + ' 枚铜板——老钱早就偷偷给气象站捐过款，他的伞铺才是你真正的老板。' : '。你一分钱外快也没拿。') + '</div>' +
+  (hidden.length ? hidden.map(x => '<div class="card intro" style="background:#2a1a3a;box-shadow:0 4px 0 #6a4a8a">' + x + '</div>').join('') : '') +
   '<button class="next" data-act="start" data-v="again">同种子再来一局</button>' +
   '<button class="next" data-act="start" data-v="free" style="background:linear-gradient(180deg,#fff7ea,#ffe6bf);color:#3b1e10">随机种子再来一局</button>';
 }
@@ -1157,14 +1168,14 @@ function start(mode){
   const seed = mode === 'daily' ? todaySeed() : mode === 'free' ? String(Math.floor(Math.random()*1000000)) : (mode === 'again' ? state.seed : String(mode));
   state.seed = seed;
   rng = mulberry32(hashSeed(seed));
-  state.d = 0; state.trust = [60,60,60]; state.susp = [0,0,0]; state.hp = [0,0,0]; state.money = 0; state.machine = 2; state.bribeDay = [false,false]; state.hits = 0;
+  state.d = 0; state.trust = [55,55,55]; state.susp = [0,0,0]; state.hp = [0,0,0]; state.money = 0; state.machine = 1; state.bribeDay = [false,false]; state.hits = 0; state.lies = 0; state.bribes = 0;
   state.found = []; state.lastHurt = -1; state.history = []; state.conf = null; state.confMsg = null; state.dayClues = [];
   state.probs = makeProbs(rng);
   state.events = makeEvents(rng);
   state.trueProbs = makeProbs(rng);
   state.shownProbs = []; state.unstable = []; state.omens = [];
   const badIdx = new Set();
-  const badCount = 2 + Math.floor(rng() * 2);
+  const badCount = 3 + Math.floor(rng() * 2);
   while(badIdx.size < badCount) badIdx.add(Math.floor(rng() * 7));
   for(let i=0;i<7;i++){
     const tp = state.trueProbs[i];
@@ -1174,7 +1185,7 @@ function start(mode){
       const dom = likelyOf(tp);
       const other = (dom + 1 + Math.floor(rng()*2)) % 3;
       const q = tp.slice();
-      const sh = 18 + Math.floor(rng()*10);
+      const sh = 20 + Math.floor(rng()*12);
       q[dom] = Math.max(8, q[dom] - sh);
       q[other] += sh;
       state.shownProbs.push(q);
