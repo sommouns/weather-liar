@@ -98,13 +98,14 @@ body{background:linear-gradient(180deg,#f9c9a2,#f6a672);color:#3b1e10;font:16px/
 .bub .bask{font-size:10px;background:#ffe6bf;border:1.5px solid #3b1e10;border-radius:999px;padding:0 5px;font-weight:800;white-space:nowrap}
 .bub .bq{margin-top:1px}
 .bub:after{content:'';position:absolute;left:50%;bottom:-7px;width:10px;height:10px;background:rgba(255,248,236,.96);border-right:2px solid #3b1e10;border-bottom:2px solid #3b1e10;transform:translateX(-50%) rotate(45deg)}
+.inst.unstable .chip{animation:chipShake .32s infinite}
+@keyframes chipShake{0%,100%{transform:translateX(0) rotate(0)}25%{transform:translateX(-1.5px) rotate(-1deg)}75%{transform:translateX(1.5px) rotate(1deg)}}
 </style>
 <div id="game">
   <div id="stage">
     <canvas id="c"></canvas>
     <div class="hud"><h1>谎话天气台</h1><div class="dots" id="dots"></div><span id="dayBadge" class="day">第 1 / 7 天</span></div>
     <div id="subtitle" class="subtitle"></div>
-    <div id="omen"></div>
     <div id="speech"></div>
     <div id="wtag" class="wtag"></div>
     <div id="inst" class="inst"></div>
@@ -720,7 +721,7 @@ function moneyCard(){
 function titleScreen(){
   state.phase = 'title'; state.visitors = [];
   dayBadge.textContent = '第 1 / 7 天 · 清晨';
-  renderDots(); instEl.innerHTML = ''; wtag.classList.remove('show'); clearStage();
+  renderDots(); instEl.innerHTML = ''; instEl.className = 'inst'; wtag.classList.remove('show'); clearStage();
   ui.innerHTML =
     '<div class="card title-card"><h2>谎话天气台</h2><p>你是小镇唯一的天气预报员。</p><p>每天两位村民来求你，可你只能报一种天气。</p><p>看天象、辨仪器——线索里才有真相。</p><p style="font-size:12px">同一个种子 = 同一局天气和事件</p></div>' +
     '<button class="next" data-act="start" data-v="daily">今日挑战 · 种子 ' + todaySeed() + '</button>' +
@@ -730,7 +731,6 @@ let bubbles = [];
 let clueFx = {};
 function clearStage(){
   document.getElementById('subtitle').innerHTML = '';
-  document.getElementById('omen').innerHTML = '';
   document.getElementById('speech').innerHTML = '';
   bubbles = [];
   clueFx = {};
@@ -738,7 +738,6 @@ function clearStage(){
 function showStageDay(){
   const D = DAYS[state.d], ev = state.events[state.d];
   document.getElementById('subtitle').innerHTML = '<div>' + D.intro + '</div><div class="sub-ev">' + ev.icon + ' <b>' + ev.name + '</b> · ' + ev.desc + '</div>';
-  document.getElementById('omen').innerHTML = '<span class="om-h">👀 天象</span>' + state.omens[state.d].clues.map(c => '<span class="oc">' + c.icon + c.text + ' ' + IC[c.w] + '</span>').join('') + '<span class="om-i">📟 ' + (state.unstable[state.d] ? '指针抖了一下，读数可能有偏差' : '读数稳定') + '</span>';
   clueFx = {}; state.omens[state.d].clues.forEach(c => { clueFx[c.key] = true; });
   const sp = document.getElementById('speech');
   sp.innerHTML = '';
@@ -779,6 +778,7 @@ function renderDay(){
   renderDots();
   wtag.classList.remove('show');
   instEl.innerHTML = p.map((v,i) => '<div class="chip">' + IC[i] + '<b>' + v + '%</b></div>').join('');
+  instEl.className = 'inst' + (state.unstable[state.d] ? ' unstable' : '');
   setWeather(state.omens[state.d].dom);
   showStageDay();
   const pending = D.bribe && !state.bribeDay[state.d === 6 ? 1 : 0];
@@ -852,7 +852,7 @@ function confirm(bold){
   clearStage();
   dayBadge.textContent = '第 ' + state.d + ' 天结算';
   renderDots();
-  instEl.innerHTML = '';
+  instEl.innerHTML = ''; instEl.className = 'inst';
   wtag.textContent = (forced ? '🔧 造云机生效 · ' : '') + '实际 ' + IC[a] + WN[a] + ' · 你报的是 ' + IC[f] + WN[f];
   wtag.classList.add('show');
   ui.innerHTML =
