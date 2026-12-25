@@ -100,13 +100,23 @@ body{background:linear-gradient(180deg,#f9c9a2,#f6a672);color:#3b1e10;font:16px/
 .bub:after{content:'';position:absolute;left:50%;bottom:-7px;width:10px;height:10px;background:rgba(255,248,236,.96);border-right:2px solid #3b1e10;border-bottom:2px solid #3b1e10;transform:translateX(-50%) rotate(45deg)}
 .inst.unstable .chip{animation:chipShake .32s infinite}
 @keyframes chipShake{0%,100%{transform:translateX(0) rotate(0)}25%{transform:translateX(-1.5px) rotate(-1deg)}75%{transform:translateX(1.5px) rotate(1deg)}}
+#book{position:absolute;left:4%;top:40px;width:92%;background:rgba(43,24,14,.72);color:#ffe9c9;border-radius:10px;padding:3px 8px;font-size:10px;line-height:1.5;pointer-events:none;text-align:center}
+#book .bk-h{color:#ffb56b;font-weight:800;margin-right:4px}
+#book .bk-row{display:inline-block;margin:0 3px;white-space:nowrap}
+#book .bw{background:rgba(255,230,191,.92);color:#3b1e10;border-radius:999px;padding:0 5px;font-weight:700;margin-left:2px}
+#book .bk-tip{opacity:.9}
+#book:empty{display:none}
+#toast{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);background:rgba(43,24,14,.88);color:#ffe9c9;border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700;pointer-events:none;opacity:0;transition:opacity .35s}
+#toast.show{opacity:1}
 </style>
 <div id="game">
   <div id="stage">
     <canvas id="c"></canvas>
     <div class="hud"><h1>谎话天气台</h1><div class="dots" id="dots"></div><span id="dayBadge" class="day">第 1 / 7 天</span></div>
     <div id="subtitle" class="subtitle"></div>
+    <div id="book"></div>
     <div id="speech"></div>
+    <div id="toast"></div>
     <div id="wtag" class="wtag"></div>
     <div id="inst" class="inst"></div>
   </div>
@@ -500,6 +510,62 @@ const dew = new THREE.Points(dewGeo, dewMat);
 dew.visible = false;
 scene.add(dew);
 
+// 线索点击目标（隐形碰撞球）
+const hitMat = new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false});
+const hitBall = r => new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), hitMat);
+{ const a = hitBall(1.5); a.position.set(0, 0.3, 0); ants.add(a); }
+for(const d of dragons.children){ d.add(hitBall(0.75)); }
+for(const b of birds){ b.add(hitBall(0.6)); }
+for(const c of clouds){ c.add(hitBall(1.5)); }
+const hitDew = hitBall(2.4); hitDew.position.set(0, GROUND + 0.4, 0); island.add(hitDew);
+const hitMist = hitBall(1.3); hitMist.position.set(-1.2, 1.6, 1.2); island.add(hitMist);
+const hitSun = hitBall(2.0); hitSun.position.copy(sunMesh.position); scene.add(hitSun);
+const hitWind = hitBall(0.8); anemo.add(hitWind);
+const hitChop = hitBall(1.7); hitChop.position.set(0.3, 0.2, 4.3); scene.add(hitChop);
+
+// 小岛心愿成长：麦田 / 婚礼花架 / 新船
+const wheatStages = [];
+for(let s=0;s<3;s++){
+  const g = new THREE.Group();
+  for(let i=0;i<9;i++){
+    const a = i * 2.4 + s * 0.7, rr = 0.25 + (i % 3) * 0.14;
+    const hgt = 0.26 + s * 0.14;
+    const st = new THREE.Mesh(new THREE.ConeGeometry(0.05, hgt, 4), mat(s === 2 ? '#f2c94c' : '#d9b45a'));
+    st.position.set(Math.cos(a) * rr, hgt / 2, Math.sin(a) * rr);
+    st.castShadow = true;
+    g.add(st);
+  }
+  g.position.set(-2.35, GROUND, 1.9);
+  g.visible = false;
+  island.add(g);
+  wheatStages.push(g);
+}
+const archPosts = new THREE.Group();
+for(const sx of [-0.55, 0.55]){
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.15, 8), mat('#b98455'));
+  post.position.set(sx, 0.575, 0); post.castShadow = true; archPosts.add(post);
+}
+archPosts.position.set(0, GROUND, -0.75); archPosts.visible = false; island.add(archPosts);
+const archTop = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.06, 8, 20, Math.PI), mat('#b98455'));
+archTop.position.set(0, GROUND + 1.15, -0.75); archTop.castShadow = true; archTop.visible = false; island.add(archTop);
+const archFlowers = new THREE.Group();
+for(let i=0;i<7;i++){
+  const a = Math.PI * i / 6;
+  const f = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), new THREE.MeshBasicMaterial({color: i % 2 ? '#ff8fa3' : '#ffe066'}));
+  f.position.set(Math.cos(a) * 0.55, GROUND + 1.15 + Math.sin(a) * 0.55, -0.75);
+  archFlowers.add(f);
+}
+archFlowers.visible = false; island.add(archFlowers);
+const boatFlag = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 3), mat('#f08c3a'));
+boatFlag.position.set(0, 1.28, 0); boatFlag.rotation.y = 0.4; boatFlag.visible = false; boat.add(boatFlag);
+function setIslandProgress(hp){
+  wheatStages.forEach((g, i) => { g.visible = hp[0] > i; });
+  archPosts.visible = hp[1] >= 1; archTop.visible = hp[1] >= 2; archFlowers.visible = hp[1] >= 3;
+  const bs = 1 + 0.2 * Math.max(0, Math.min(3, hp[2])) / 3;
+  boat.scale.setScalar(bs);
+  boatFlag.visible = hp[2] >= 3;
+}
+
 // 角色：低模小人
 const skinMat = mat('#f2c79a');
 const eyeMat = new THREE.MeshBasicMaterial({color:'#2a1a10'});
@@ -608,6 +674,7 @@ const WN = ['晴','雨','风暴'], IC = ['☀️','🌧️','⛈️'];
 const NAMES = ['农夫阿麦','新娘小桃','渔夫老海'], EM = ['🌾','👰','🎣'], SHORT = ['阿麦','小桃','老海'];
 const GOAL = ['收成','婚礼','新船'];
 const TIMES = ['清晨','上午','正午','午后','黄昏','入夜','子夜'];
+const CONF_LINES = ['你上次也这么说，结果我的地又白忙了一场！','你上次也这么说，我的婚纱又白试了！','你上次也这么说，我差点在风暴里丢了命！'];
 const BASE_P = [[70,20,10],[25,65,10],[45,40,15],[10,35,55],[80,15,5],[34,33,33],[5,25,70]];
 const DAYS = [
   {intro:'你刚接手小镇的天气预报台。三个月没下雨，井都快见底了。',
@@ -679,7 +746,7 @@ function makeEvents(r){
   return pool.slice(0,7);
 }
 
-const state = { phase:'title', seed:'', d:0, trust:[60,60,60], susp:[0,0,0], hp:[0,0,0], money:0, machine:2, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0, probs:[], events:[], trueProbs:[], shownProbs:[], unstable:[], omens:[] };
+const state = { phase:'title', seed:'', d:0, trust:[60,60,60], susp:[0,0,0], hp:[0,0,0], money:0, machine:2, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0, probs:[], events:[], trueProbs:[], shownProbs:[], unstable:[], omens:[], found:[], dayClues:[], conf:null, confMsg:null, lastHurt:-1, history:[] };
 const ui = document.getElementById('ui');
 const dayBadge = document.getElementById('dayBadge');
 const dotsEl = document.getElementById('dots');
@@ -731,6 +798,7 @@ let bubbles = [];
 let clueFx = {};
 function clearStage(){
   document.getElementById('subtitle').innerHTML = '';
+  document.getElementById('book').innerHTML = '';
   document.getElementById('speech').innerHTML = '';
   bubbles = [];
   clueFx = {};
@@ -739,16 +807,40 @@ function showStageDay(){
   const D = DAYS[state.d], ev = state.events[state.d];
   document.getElementById('subtitle').innerHTML = '<div>' + D.intro + '</div><div class="sub-ev">' + ev.icon + ' <b>' + ev.name + '</b> · ' + ev.desc + '</div>';
   clueFx = {}; state.omens[state.d].clues.forEach(c => { clueFx[c.key] = true; });
+  state.dayClues = state.omens[state.d].clues;
+  renderBook();
   const sp = document.getElementById('speech');
   sp.innerHTML = '';
   bubbles = D.reqs.map((r, idx) => {
     const el = document.createElement('div');
     el.className = 'bub';
-    const line = (state.trust[r.who] < 35 || state.susp[r.who] >= 2) ? '……算了，反正你也不听我的。' : r.line;
+    let line = (state.trust[r.who] < 35 || state.susp[r.who] >= 2) ? '……算了，反正你也不听我的。' : r.line;
+    if(state.conf && state.conf.who === r.who) line = state.conf.line;
     el.innerHTML = '<div class="bn"><span>' + EM[r.who] + SHORT[r.who] + '</span><span class="bask">' + IC[r.ask] + WN[r.ask] + '</span></div><div class="bq">“' + line + '”</div>';
     sp.appendChild(el);
     return {who: r.who, el, idx};
   });
+}
+function renderBook(){
+  const book = document.getElementById('book');
+  const cl = state.dayClues || [];
+  if(!cl.length){ book.innerHTML = ''; return; }
+  const found = cl.filter(c => state.found.includes(c.key));
+  let s = '<span class="bk-h">📒 观测本 ' + found.length + '/' + cl.length + '</span>';
+  if(!found.length) s += '<span class="bk-tip">点一点岛上的天象，找出今天的 3 条线索</span>';
+  else s += found.map(c => '<span class="bk-row">' + c.icon + c.text + '<span class="bw">' + IC[c.w] + WN[c.w] + '</span></span>').join('');
+  book.innerHTML = s;
+}
+let toastTimer = null;
+function foundClue(key){
+  if(state.found.includes(key)) return;
+  state.found.push(key);
+  renderBook();
+  const t = document.getElementById('toast');
+  t.textContent = '✨ 发现线索！（' + state.found.length + '/' + state.dayClues.length + '）';
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1100);
 }
 const _bv = new THREE.Vector3();
 function updateBubbles(){
@@ -781,12 +873,17 @@ function renderDay(){
   instEl.className = 'inst' + (state.unstable[state.d] ? ' unstable' : '');
   setWeather(state.omens[state.d].dom);
   showStageDay();
+  setIslandProgress(state.hp);
   const pending = D.bribe && !state.bribeDay[state.d === 6 ? 1 : 0];
   const noMach = ev.noMachine;
+  const confHtml = state.conf ? '<div class="card"><div class="label">🗣️ 上门对质</div><div>' + EM[state.conf.who] + ' <b>' + NAMES[state.conf.who] + '</b>：“' + state.conf.line + '”</div><div class="bribe"><button class="ok" data-act="conf" data-v="1">认错</button><button data-act="conf" data-v="0">甩锅给仪器</button></div></div>' : '';
+  const confMsgHtml = state.confMsg ? '<div class="card"><div class="label">🗣️ 对质之后</div>' + state.confMsg + '</div>' : '';
   ui.innerHTML =
+    confMsgHtml +
     (pending ? '<div class="card"><div class="label">老钱的交易</div><div>收下铜板，还是拒绝？</div><div class="bribe"><button class="ok" data-act="bribe" data-v="1">收下 +' + D.bribe + '</button><button data-act="bribe" data-v="0">婉拒</button></div></div>' : '') +
+    confHtml +
     trustCard() + moneyCard() +
-    (pending ? '' :
+    (pending || state.conf ? '' :
       (state.pick === null
         ? '<div class="q">你要播报什么？</div>' + WN.map((w,i) => '<button class="wbtn ' + ['sun','rain','storm'][i] + '" data-act="pick" data-v="' + i + '">' + IC[i] + ' ' + w + '</button>').join('')
         : '<div class="card"><div class="label">播报「' + IC[state.pick] + ' ' + WN[state.pick] + '」，用什么口气？</div>' +
@@ -798,6 +895,9 @@ function renderDay(){
 function day(){
   state.phase = 'day';
   state.pick = null; state.machineOn = false;
+  state.found = []; state.confMsg = null; state.conf = null;
+  const hurt = state.lastHurt;
+  if(hurt >= 0 && (state.d === 2 || state.d === 4)) state.conf = {who: hurt, line: CONF_LINES[hurt]};
   renderDay();
 }
 function pick(f){ state.pick = f; state.machineOn = false; renderDay(); }
@@ -806,6 +906,27 @@ function bribe(accept){
   const D = DAYS[state.d];
   if(accept) state.money += D.bribe;
   state.bribeDay[state.d === 6 ? 1 : 0] = true;
+  renderDay();
+}
+function confResolve(admit){
+  const c = state.conf; if(!c) return;
+  const who = c.who;
+  if(admit){
+    state.trust[who] = clamp(state.trust[who] + 6);
+    state.susp[who] = Math.max(0, state.susp[who] - 1);
+    state.confMsg = '你低头认了错，' + SHORT[who] + '哼了一声，脸色缓了些。';
+  } else {
+    const recent = (state.history || []).slice(-3).filter(Boolean).length;
+    if(recent >= 2){
+      state.trust[who] = clamp(state.trust[who] + 2);
+      state.confMsg = '你搬出这几天的战绩，' + SHORT[who] + '被你说服了。';
+    } else {
+      state.trust[who] = clamp(state.trust[who] - 8);
+      state.susp[who] = Math.min(3, state.susp[who] + 1);
+      state.confMsg = SHORT[who] + '翻出了你的旧账：“上次、上上次你也是这么说的！”镇上议论纷纷。';
+    }
+  }
+  state.conf = null;
   renderDay();
 }
 function confirm(bold){
@@ -823,10 +944,12 @@ function confirm(bold){
   const sunnyOk = f === 0 && a === 0;
   const lieCaught = !ok && f !== likely;
   if(ev.moneyWeather === f) state.money += ev.mn;
+  let worstO = 0, worstV = -1;
   const rows = NAMES.map((n,v) => {
     const follows = state.trust[v] >= 35 && state.susp[v] < 2;
     const c = follows ? f : likely;
     const o = act(v, c, a);
+    if(o[0] < worstO){ worstO = o[0]; worstV = v; }
     state.hp[v] += o[0];
     let s = base;
     if(ev.sunny && sunnyOk) s += ev.sunny;
@@ -846,6 +969,9 @@ function confirm(bold){
     const note = !follows ? (state.susp[v] >= 2 ? '（对上了账，不再信你）' : '（不信你，自己拿主意）') : '';
     return '<div class="res"><span class="nm">' + EM[v] + n + '</span><span class="t">' + note + o[1] + '</span><span class="d ' + tag + '">' + (o[0] > 0 ? '+' : '') + o[0] + '</span></div>';
   });
+  state.lastHurt = worstO < 0 ? worstV : -1;
+  state.history.push(ok);
+  setIslandProgress(state.hp);
   state.d++;
   state.phase = 'result';
   state.visitors = [];
@@ -886,6 +1012,7 @@ function start(mode){
   state.seed = seed;
   rng = mulberry32(hashSeed(seed));
   state.d = 0; state.trust = [60,60,60]; state.susp = [0,0,0]; state.hp = [0,0,0]; state.money = 0; state.machine = 2; state.bribeDay = [false,false]; state.hits = 0;
+  state.found = []; state.lastHurt = -1; state.history = []; state.conf = null; state.confMsg = null; state.dayClues = [];
   state.probs = makeProbs(rng);
   state.events = makeEvents(rng);
   state.trueProbs = makeProbs(rng);
@@ -909,6 +1036,7 @@ function start(mode){
     state.omens.push(makeOmen(tp, rng));
   }
   state.probs = state.shownProbs;
+  setIslandProgress(state.hp);
   setWeather(0);
   day();
 }
@@ -921,8 +1049,32 @@ ui.addEventListener('click', e => {
   else if(a === 'confirm') confirm(b.dataset.v === '1');
   else if(a === 'machine') machine();
   else if(a === 'bribe') bribe(b.dataset.v === '1');
+  else if(a === 'conf') confResolve(b.dataset.v === '1');
   else if(a === 'day') day();
   else if(a === 'end') end();
+});
+const raycaster = new THREE.Raycaster();
+const pointerV = new THREE.Vector2();
+const clueHitMap = {
+  ants: () => [ants], dragon: () => [dragons], birdsLow: () => birds, birdsHigh: () => birds,
+  dew: () => [hitDew], mist: () => [hitMist], sunset: () => [hitSun], windFast: () => [anemo],
+  chop: () => [hitChop], darkLow: () => clouds.slice(0, 3), thunder: () => clouds.slice(0, 3)
+};
+canvas.addEventListener('pointerdown', e => {
+  if(state.phase !== 'day' || !state.dayClues) return;
+  const rc = canvas.getBoundingClientRect();
+  pointerV.x = ((e.clientX - rc.left) / rc.width) * 2 - 1;
+  pointerV.y = -((e.clientY - rc.top) / rc.height) * 2 + 1;
+  raycaster.setFromCamera(pointerV, camera);
+  let bestD = Infinity, bestK = null;
+  for(const c of state.dayClues){
+    if(state.found.includes(c.key)) continue;
+    const tg = clueHitMap[c.key];
+    if(!tg) continue;
+    const hits = raycaster.intersectObjects(tg(), true);
+    if(hits.length && hits[0].distance < bestD){ bestD = hits[0].distance; bestK = c.key; }
+  }
+  if(bestK) foundClue(bestK);
 });
 titleScreen();
 
@@ -1053,6 +1205,7 @@ function animate(){
   ants.visible = !!clueFx.ants;
   if(ants.visible){
     for(const m of ants.children){
+      if(m.userData.a === undefined) continue;
       m.userData.a += dt * 0.5;
       m.position.set(Math.cos(m.userData.a) * m.userData.r, GROUND + 0.05, Math.sin(m.userData.a) * m.userData.r * 0.9 + Math.sin(m.userData.a * 3) * 0.12);
     }
