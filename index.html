@@ -803,7 +803,7 @@ const DAYS = [
    reqs:[{who:0, ask:0, line:'我想晒谷子，给我个晴天。'},{who:2, ask:2, line:'船要修，报个风暴，我正好歇一天。'}]},
   {intro:'婚礼彩排就在明天。老海盯着空空的米缸，叹了口气。',
    reqs:[{who:1, ask:0, line:'彩排不能淋雨，求你了！'},{who:0, ask:1, line:'地里又干了，报个雨吧。'}]},
-  {intro:'婚礼就在今天。老钱又来了，把一袋更沉的铜板推到你面前：“报个风暴，我伞铺今天能卖空。”天边红得发紫，连老海都说从没见过这种天。',
+  {intro:'婚礼就在今天。老钱又来了，把一袋更沉的铜板推到你面前：“报个风暴，我伞铺今天能卖空。”',
    reqs:[{who:1, ask:0, line:'今天就是婚礼，求你了！'},{who:2, ask:0, line:'大喜的日子，让老天给个笑脸吧。'}], bribe:30}
 ];
 const EVENTS = [
@@ -904,7 +904,7 @@ function makeEvents(r){
   return pool.slice(0,7);
 }
 
-const state = { phase:'title', seed:'', d:0, trust:[55,55,55], susp:[0,0,0], hp:[0,0,0], money:0, machine:1, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0, probs:[], events:[], trueProbs:[], shownProbs:[], unstable:[], omens:[], dayRules:[], found:[], dayClues:[], conf:null, confMsg:null, lastHurt:-1, history:[], lies:0, bribes:0 };
+const state = { phase:'title', seed:'', d:0, trust:[55,55,55], susp:[0,0,0], hp:[0,0,0], money:0, machine:1, bribeDay:[false,false], visitors:[], pick:null, machineOn:false, hits:0, probs:[], events:[], trueProbs:[], shownProbs:[], unstable:[], omens:[], dayRules:[], found:[], dayClues:[], conf:null, confMsg:null, lastHurt:-1, history:[], lies:0, bribes:0, trapIdx:-1 };
 const ui = document.getElementById('ui');
 const dayBadge = document.getElementById('dayBadge');
 const dotsEl = document.getElementById('dots');
@@ -967,7 +967,8 @@ function clearStage(){
 function showStageDay(){
   const D = DAYS[state.d], ev = state.events[state.d];
   const sub = document.getElementById('subtitle');
-  sub.innerHTML = '<div>' + D.intro + '</div><div class="sub-ev">' + ev.icon + ' <b>' + ev.name + '</b> · ' + ev.desc + '</div>';
+  const introTxt = D.intro + (state.trapIdx === state.d ? '天边红得发紫，连老海都说从没见过这种天。' : '');
+  sub.innerHTML = '<div>' + introTxt + '</div><div class="sub-ev">' + ev.icon + ' <b>' + ev.name + '</b> · ' + ev.desc + '</div>';
   sub.classList.remove('dim');
   clearTimeout(subTimer);
   subTimer = setTimeout(() => sub.classList.add('dim'), 12000);
@@ -1262,8 +1263,9 @@ function start(mode){
   // 难度曲线：前两天天色明显、仪器可信、线索准；越往后越难猜
   const BIAS_P = [0, 0, 0.25, 0.45, 0.65, 0.85, 1.0];
   const CLUE_ACC = [0.95, 0.9, 0.8, 0.68, 0.56, 0.46, 0.38];
+  state.trapIdx = 5 + Math.floor(rng() * 2);
   for(let i=0;i<7;i++){
-    if(i === 6){
+    if(i === state.trapIdx){
       // 第7天·假象日：仪表和天象都指向晴，真实却是风暴——只有造云机能把预报变成真的
       state.trueProbs[i] = [0, 0, 100];
       state.shownProbs.push([88, 7, 5]);
