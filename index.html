@@ -83,11 +83,29 @@ body{background:linear-gradient(180deg,#f9c9a2,#f6a672);color:#3b1e10;font:16px/
 .title-card{text-align:center;padding:16px 14px}
 .title-card h2{margin:0 0 4px;font-size:24px;letter-spacing:2px}
 .title-card p{margin:4px 0;font-size:14px;color:#7a4a2a}
+
+#subtitle{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);width:86%;background:rgba(43,24,14,.74);color:#ffe9c9;border-radius:10px;padding:4px 9px;font-size:10.5px;line-height:1.42;pointer-events:none;text-align:center}
+#subtitle .sub-ev{color:#ffcf8a;margin-top:2px;font-size:10px;border-top:1px dashed rgba(255,233,201,.3);padding-top:2px}
+#subtitle:empty{display:none}
+#omen{position:absolute;left:4%;top:40px;width:92%;background:rgba(43,24,14,.74);color:#ffe9c9;border-radius:10px;padding:3px 8px;font-size:10px;line-height:1.5;pointer-events:none;text-align:center}
+#omen .om-h{color:#ffb56b;font-weight:800;margin-right:4px}
+#omen .oc{display:inline-block;margin:0 3px;white-space:nowrap}
+#omen .om-i{display:inline-block;margin-left:4px;color:#ffd9a0;border-left:1px dashed rgba(255,233,201,.35);padding-left:5px}
+#omen:empty{display:none}
+#speech{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.bub{position:absolute;left:0;top:0;max-width:124px;background:rgba(255,248,236,.96);border:2px solid #3b1e10;border-radius:12px;padding:3px 6px 4px;font-size:10px;line-height:1.35;box-shadow:0 2px 0 #3b1e10;color:#3b1e10}
+.bub .bn{display:flex;justify-content:space-between;gap:4px;align-items:center;font-weight:800;font-size:11px}
+.bub .bask{font-size:10px;background:#ffe6bf;border:1.5px solid #3b1e10;border-radius:999px;padding:0 5px;font-weight:800;white-space:nowrap}
+.bub .bq{margin-top:1px}
+.bub:after{content:'';position:absolute;left:50%;bottom:-7px;width:10px;height:10px;background:rgba(255,248,236,.96);border-right:2px solid #3b1e10;border-bottom:2px solid #3b1e10;transform:translateX(-50%) rotate(45deg)}
 </style>
 <div id="game">
   <div id="stage">
     <canvas id="c"></canvas>
     <div class="hud"><h1>谎话天气台</h1><div class="dots" id="dots"></div><span id="dayBadge" class="day">第 1 / 7 天</span></div>
+    <div id="subtitle" class="subtitle"></div>
+    <div id="omen"></div>
+    <div id="speech"></div>
     <div id="wtag" class="wtag"></div>
     <div id="inst" class="inst"></div>
   </div>
@@ -117,7 +135,7 @@ scene.fog = new THREE.Fog('#ffcb94', 18, 46);
 
 const camera = new THREE.PerspectiveCamera(40, 4/3, 0.1, 120);
 camera.position.set(0, 4.4, 12.2);
-camera.lookAt(0, 1.4, 0);
+camera.lookAt(0, 1.75, 0);
 
 // 后处理：MSAA + 泛光 + 色调映射 + 暗角
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, {type: THREE.HalfFloatType, samples: 4}));
@@ -541,6 +559,7 @@ function setWeather(w){ weatherTarget = w; }
 const WN = ['晴','雨','风暴'], IC = ['☀️','🌧️','⛈️'];
 const NAMES = ['农夫阿麦','新娘小桃','渔夫老海'], EM = ['🌾','👰','🎣'], SHORT = ['阿麦','小桃','老海'];
 const GOAL = ['收成','婚礼','新船'];
+const TIMES = ['清晨','上午','正午','午后','黄昏','入夜','子夜'];
 const BASE_P = [[70,20,10],[25,65,10],[45,40,15],[10,35,55],[80,15,5],[34,33,33],[5,25,70]];
 const DAYS = [
   {intro:'你刚接手小镇的天气预报台。三个月没下雨，井都快见底了。',
@@ -653,32 +672,69 @@ function moneyCard(){
 }
 function titleScreen(){
   state.phase = 'title'; state.visitors = [];
-  dayBadge.textContent = '第 1 / 7 天';
-  renderDots(); instEl.innerHTML = ''; wtag.classList.remove('show');
+  dayBadge.textContent = '第 1 / 7 天 · 清晨';
+  renderDots(); instEl.innerHTML = ''; wtag.classList.remove('show'); clearStage();
   ui.innerHTML =
     '<div class="card title-card"><h2>谎话天气台</h2><p>你是小镇唯一的天气预报员。</p><p>每天两位村民来求你，可你只能报一种天气。</p><p>看天象、辨仪器——线索里才有真相。</p><p style="font-size:12px">同一个种子 = 同一局天气和事件</p></div>' +
     '<button class="next" data-act="start" data-v="daily">今日挑战 · 种子 ' + todaySeed() + '</button>' +
     '<button class="next" data-act="start" data-v="free" style="background:linear-gradient(180deg,#fff7ea,#ffe6bf);color:#3b1e10">自由练习 · 随机种子</button>';
 }
+let bubbles = [];
+function clearStage(){
+  document.getElementById('subtitle').innerHTML = '';
+  document.getElementById('omen').innerHTML = '';
+  document.getElementById('speech').innerHTML = '';
+  bubbles = [];
+}
+function showStageDay(){
+  const D = DAYS[state.d], ev = state.events[state.d];
+  document.getElementById('subtitle').innerHTML = '<div>' + D.intro + '</div><div class="sub-ev">' + ev.icon + ' <b>' + ev.name + '</b> · ' + ev.desc + '</div>';
+  document.getElementById('omen').innerHTML = '<span class="om-h">👀 天象</span>' + state.omens[state.d].clues.map(c => '<span class="oc">' + c.icon + c.text + ' ' + IC[c.w] + '</span>').join('') + '<span class="om-i">📟 ' + (state.unstable[state.d] ? '指针抖了一下，读数可能有偏差' : '读数稳定') + '</span>';
+  const sp = document.getElementById('speech');
+  sp.innerHTML = '';
+  bubbles = D.reqs.map((r, idx) => {
+    const el = document.createElement('div');
+    el.className = 'bub';
+    const line = (state.trust[r.who] < 35 || state.susp[r.who] >= 2) ? '……算了，反正你也不听我的。' : r.line;
+    el.innerHTML = '<div class="bn"><span>' + EM[r.who] + SHORT[r.who] + '</span><span class="bask">' + IC[r.ask] + WN[r.ask] + '</span></div><div class="bq">“' + line + '”</div>';
+    sp.appendChild(el);
+    return {who: r.who, el, idx};
+  });
+}
+const _bv = new THREE.Vector3();
+function updateBubbles(){
+  if(!bubbles.length) return;
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(bubbles.length === 2){
+    const a0 = bubbles[0], a1 = bubbles[1];
+    const x0 = _bv.set(chars[a0.who].position.x, chars[a0.who].position.y + 1.73 * chars[a0.who].scale.y + 0.2, chars[a0.who].position.z).project(camera).x;
+    const x1 = _bv.set(chars[a1.who].position.x, chars[a1.who].position.y + 1.73 * chars[a1.who].scale.y + 0.2, chars[a1.who].position.z).project(camera).x;
+    a0.shift = x0 <= x1 ? -46 : 46; a1.shift = -a0.shift;
+  }
+  for(const b of bubbles){
+    b.shift = b.shift || 0;
+    const ch = chars[b.who];
+    _bv.set(ch.position.x, ch.position.y + 1.73 * ch.scale.y + 0.2, ch.position.z);
+    _bv.project(camera);
+    let sx = (_bv.x * 0.5 + 0.5) * w + b.shift;
+    let sy = (-_bv.y * 0.5 + 0.5) * h;
+    sx = Math.max(64, Math.min(w - 64, sx));
+    sy = Math.max(46, sy);
+    b.el.style.transform = 'translate(-50%,-100%) translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px)';
+  }
+}
 function renderDay(){
   const D = DAYS[state.d], p = state.probs[state.d], ev = state.events[state.d];
-  dayBadge.textContent = '第 ' + (state.d+1) + ' / 7 天';
+  dayBadge.textContent = '第 ' + (state.d+1) + ' / 7 天 · ' + TIMES[state.d];
   renderDots();
   wtag.classList.remove('show');
   instEl.innerHTML = p.map((v,i) => '<div class="chip">' + IC[i] + '<b>' + v + '%</b></div>').join('');
   setWeather(state.omens[state.d].dom);
+  showStageDay();
   const pending = D.bribe && !state.bribeDay[state.d === 6 ? 1 : 0];
-  const reqHtml = D.reqs.map(r =>
-    '<div class="req"><div class="em">' + EM[r.who] + '</div><div style="flex:1"><div class="who">' + NAMES[r.who] + '<span class="ask">求你报 ' + IC[r.ask] + WN[r.ask] + '</span></div><div class="say">“' + (state.trust[r.who] < 35 || state.susp[r.who] >= 2 ? '……算了，反正你也不听我的。' : r.line) + '”</div></div></div>'
-  ).join('');
   const noMach = ev.noMachine;
   ui.innerHTML =
-    '<div class="card intro"><span style="opacity:.55;font-size:11px">种子 ' + state.seed + '</span><br>' + D.intro + '</div>' +
-    '<div class="card"><div class="label">今日事件</div>' + ev.icon + ' <b>' + ev.name + '</b> · ' + ev.desc + '</div>' +
-    '<div class="card"><div class="label">天象观测 · 今早看到的</div>' + state.omens[state.d].clues.map(c => '<div class="clue"><span class="ci">' + c.icon + '</span><span class="ct">' + c.text + '</span><span class="cw">' + IC[c.w] + '</span></div>').join('') + '</div>' +
-    '<div class="card" style="padding:8px 13px"><div class="label" style="margin:0">📟 仪器读数：' + (state.unstable[state.d] ? '指针抖了一下，读数可能有偏差' : '读数稳定') + '</div></div>' +
     (pending ? '<div class="card"><div class="label">老钱的交易</div><div>收下铜板，还是拒绝？</div><div class="bribe"><button class="ok" data-act="bribe" data-v="1">收下 +' + D.bribe + '</button><button data-act="bribe" data-v="0">婉拒</button></div></div>' : '') +
-    '<div class="card"><div class="label">今天的来访</div>' + reqHtml + '</div>' +
     trustCard() + moneyCard() +
     (pending ? '' :
       (state.pick === null
@@ -743,6 +799,7 @@ function confirm(bold){
   state.d++;
   state.phase = 'result';
   state.visitors = [];
+  clearStage();
   dayBadge.textContent = '第 ' + state.d + ' 天结算';
   renderDots();
   instEl.innerHTML = '';
@@ -754,6 +811,7 @@ function confirm(bold){
 }
 function end(){
   state.phase = 'end';
+  clearStage();
   const E = {
     good:['麦子大丰收，给你送来一袋新米。','婚礼圆满，请你坐主桌。','换了条新船，船名用了你的名字。'],
     mid:['收成一般，日子还过得去。','婚礼磕磕绊绊，但好歹办完了。','旧船补了又补，还能再撑一阵。'],
@@ -962,9 +1020,11 @@ function animate(){
     r.scale.set(p, p, p);
   }
 
+  updateBubbles();
+
   const camX = state.phase === 'title' ? Math.sin(now * 0.4) * 2.2 : 0;
   camera.position.x += (camX - camera.position.x) * k;
-  camera.lookAt(0, 1.4, 0);
+  camera.lookAt(0, 1.75, 0);
 
   composer.render();
   requestAnimationFrame(animate);
